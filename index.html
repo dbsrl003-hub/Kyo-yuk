@@ -40,6 +40,7 @@
         .cert-course { word-break: keep-all; overflow-wrap: anywhere; line-height: 1.55; }
         .cert-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 220px; white-space: nowrap; }
         .cert-actions button { flex: 0 0 auto; white-space: nowrap; }
+        .file-preview-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; border: 1px solid #e8e8e8; }
         @media (max-width: 640px) {
             main { padding-left: 1rem !important; padding-right: 1rem !important; }
             #view-submit > div { padding: 1.5rem; }
@@ -96,8 +97,8 @@
 
                 <form id="upload-form" onsubmit="handleCertificateUpload(event)" class="space-y-6">
                     <div>
-                        <label class="block text-xs font-bold text-[#202020] uppercase tracking-wider mb-2 font-mono">01. 성명 (수료증에서 분석, 필요하면 관리자 수정)</label>
-                        <input type="text" id="input-name" placeholder="직접 입력하지 않아도 됩니다" class="w-full px-4 py-3.5 rounded-[9px] border border-[#d4d4d4] text-sm focus:border-[#0091ff] focus:outline-none transition">
+                        <label class="block text-xs font-bold text-[#202020] uppercase tracking-wider mb-2 font-mono">01. 성명 <span class="text-red-500">*</span></label>
+                        <input type="text" id="input-name" required maxlength="30" autocomplete="name" placeholder="예: 홍길동" class="w-full px-4 py-3.5 rounded-[9px] border border-[#d4d4d4] text-sm focus:border-[#0091ff] focus:outline-none transition">
                     </div>
 
                     <div>
@@ -107,14 +108,23 @@
 
                     <div>
                         <label class="block text-xs font-bold text-[#202020] uppercase tracking-wider mb-2 font-mono">03. 수료증 파일 첨부 <span class="text-red-500">*</span></label>
-                        <div class="border-2 border-dashed border-[#d4d4d4] rounded-[16px] p-8 text-center hover:border-[#0091ff] hover:bg-[#f8f9fa] transition cursor-pointer relative" onclick="document.getElementById('input-file').click()">
+                        <div id="file-drop-zone" class="border-2 border-dashed border-[#d4d4d4] rounded-[16px] p-8 text-center hover:border-[#0091ff] hover:bg-[#f8f9fa] transition cursor-pointer relative" onclick="document.getElementById('input-file').click()" ondragover="handleFileDragOver(event)" ondragleave="handleFileDragLeave(event)" ondrop="handleFileDrop(event)">
                             <div class="w-12 h-12 bg-[#f8f9fa] rounded-full flex items-center justify-center mx-auto mb-3 border border-[#e8e8e8]">
                                 <svg class="w-6 h-6 text-[#646464]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
                             </div>
                             <p class="text-sm font-bold text-[#202020]"><span class="text-[#0091ff]">파일 선택</span> 또는 드래그 앤 드롭</p>
                             <p class="text-xs text-[#838383] mt-1 font-mono">JPG, PNG, PDF (최대 10MB)</p>
-                            <p id="file-name-display" class="text-xs font-bold text-[#0091ff] mt-3 font-mono"></p>
-                            <input type="file" id="input-file" accept="image/*,application/pdf" required class="hidden" onchange="displayFileName(this)">
+                            <input type="file" id="input-file" accept="image/jpeg,image/png,application/pdf" required class="hidden" onchange="displayFileName(this)">
+                        </div>
+                        <div id="selected-file-card" class="hidden mt-3 p-4 bg-green-50 border border-green-200 rounded-[12px] flex items-center gap-3 text-left">
+                            <img id="selected-image-preview" class="hidden file-preview-thumb" alt="선택한 수료증 미리보기">
+                            <div id="selected-pdf-icon" class="hidden w-16 h-16 rounded-[10px] bg-white border border-red-100 text-red-600 font-extrabold flex items-center justify-center text-sm">PDF</div>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-xs font-bold text-green-800">파일이 선택되었습니다</p>
+                                <p id="file-name-display" class="text-sm font-bold text-[#202020] mt-1 break-all"></p>
+                                <p id="file-size-display" class="text-xs text-[#646464] mt-1"></p>
+                            </div>
+                            <button type="button" onclick="clearSelectedFile(event)" class="shrink-0 px-3 py-2 bg-white border border-gray-200 rounded-full text-xs font-bold text-gray-600 hover:bg-gray-50">다시 선택</button>
                         </div>
                     </div>
 
@@ -284,6 +294,7 @@
         let adminRefreshTimer = null;
         let automaticOcrRunning = false;
         let automaticOcrAttempted = new Set();
+        let filePreviewObjectUrl = '';
 
         const DEFAULT_COURSES = [
             "개인정보보호교육",
@@ -466,9 +477,71 @@
         }
 
         function displayFileName(input) {
-            if (input.files && input.files[0]) {
-                document.getElementById('file-name-display').innerText = `선택된 파일: ${input.files[0].name}`;
+            const file = input.files && input.files[0];
+            if (!file) return resetSelectedFilePreview();
+            if (file.size > 10 * 1024 * 1024 || !['image/jpeg', 'image/png', 'application/pdf'].includes(file.type)) {
+                input.value = '';
+                resetSelectedFilePreview();
+                alert('JPG, PNG, PDF 파일만 선택할 수 있으며 파일 크기는 10MB 이하여야 합니다.');
+                return;
             }
+            document.getElementById('file-name-display').innerText = file.name;
+            document.getElementById('file-size-display').innerText = `${(file.size / 1024 / 1024).toFixed(2)} MB`;
+            document.getElementById('selected-file-card').classList.remove('hidden');
+            const imagePreview = document.getElementById('selected-image-preview');
+            const pdfIcon = document.getElementById('selected-pdf-icon');
+            imagePreview.classList.add('hidden');
+            pdfIcon.classList.add('hidden');
+            if (filePreviewObjectUrl) URL.revokeObjectURL(filePreviewObjectUrl);
+            if (file.type.startsWith('image/')) {
+                filePreviewObjectUrl = URL.createObjectURL(file);
+                imagePreview.src = filePreviewObjectUrl;
+                imagePreview.classList.remove('hidden');
+            } else {
+                pdfIcon.classList.remove('hidden');
+            }
+        }
+
+        function resetSelectedFilePreview() {
+            document.getElementById('selected-file-card').classList.add('hidden');
+            document.getElementById('file-name-display').innerText = '';
+            document.getElementById('file-size-display').innerText = '';
+            const imagePreview = document.getElementById('selected-image-preview');
+            imagePreview.removeAttribute('src');
+            imagePreview.classList.add('hidden');
+            document.getElementById('selected-pdf-icon').classList.add('hidden');
+            if (filePreviewObjectUrl) {
+                URL.revokeObjectURL(filePreviewObjectUrl);
+                filePreviewObjectUrl = '';
+            }
+        }
+
+        function clearSelectedFile(event) {
+            event?.stopPropagation();
+            document.getElementById('input-file').value = '';
+            resetSelectedFilePreview();
+        }
+
+        function handleFileDragOver(event) {
+            event.preventDefault();
+            document.getElementById('file-drop-zone').classList.add('border-[#0091ff]', 'bg-blue-50');
+        }
+
+        function handleFileDragLeave(event) {
+            event.preventDefault();
+            document.getElementById('file-drop-zone').classList.remove('border-[#0091ff]', 'bg-blue-50');
+        }
+
+        function handleFileDrop(event) {
+            event.preventDefault();
+            handleFileDragLeave(event);
+            const file = event.dataTransfer?.files?.[0];
+            if (!file) return;
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            const input = document.getElementById('input-file');
+            input.files = transfer.files;
+            displayFileName(input);
         }
 
         async function handleCertificateUpload(e) {
@@ -483,6 +556,11 @@
             const name = document.getElementById('input-name').value.trim();
             const birth = document.getElementById('input-birth').value.trim();
             const file = document.getElementById('input-file').files[0];
+            if (!name) {
+                alert('성명을 입력해 주세요.');
+                document.getElementById('input-name').focus();
+                return;
+            }
             if (!/^\d{6}$/.test(birth)) {
                 alert('생년월일은 숫자 6자리로 입력해 주세요.');
                 return;
@@ -515,7 +593,7 @@
 
                 alert('수료증이 제출되었습니다. 관리자 검토 후 승인됩니다.');
                 document.getElementById('upload-form').reset();
-                document.getElementById('file-name-display').innerText = '';
+                resetSelectedFilePreview();
 
             } catch (err) {
                 alert('제출 중 오류가 발생했습니다: ' + err.message);
@@ -574,7 +652,10 @@
 
             const pendingRows = rowsWithUrls.filter(item => {
                 const pollutedName = /강좌|교육명|학습시간/.test(item.assistant_name || '');
-                const pollutedCourse = /분석 대기|위\s*사람은|수료하였|자격과 명예|본 강좌 수료/.test(item.course_name || '') || String(item.course_name || '').length > 90;
+                const existingCourseKey = normalizeOcrText(item.course_name || '');
+                const pollutedCourse = /분석 대기|위\s*사람은|수료하였|자격과 명예|본 강좌 수료/.test(item.course_name || '')
+                    || String(item.course_name || '').length > 90
+                    || (existingCourseKey.startsWith('arr') && existingCourseKey.includes('알아보는인신매매방지법'));
                 const incomplete = !item.assistant_name || pollutedName || !item.course_name || pollutedCourse || !(Number(item.training_hours) > 0);
                 const needsAnalysis = item.status === 'pending' || (item.status === 'needs_review' && incomplete);
                 return needsAnalysis && !automaticOcrAttempted.has(String(item.id));
@@ -657,8 +738,8 @@
                 }
 
                 await worker.setParameters({ tessedit_pageseg_mode: '7', preserve_interword_spaces: '1' });
-                const fields = { name: '', course: '', hours: 0, debugText: [] };
-                for (const type of ['name', 'course', 'hours']) {
+                const fields = { name: cleanCertificateName(currentName), course: '', hours: 0, debugText: [] };
+                for (const type of ['course', 'hours']) {
                     const entries = candidates[type].sort((a, b) => (b.line.confidence || 0) - (a.line.confidence || 0));
                     for (const entry of entries) {
                         fields.debugText.push(`${type}: ${entry.line.text}`);
@@ -675,7 +756,6 @@
                         }
                     }
                 }
-                if (!fields.name && currentName) fields.name = cleanCertificateName(currentName);
                 return fields;
             } finally {
                 await worker.terminate();
@@ -728,7 +808,6 @@
 
         function certificateFieldType(lineText) {
             const compact = normalizeOcrText(lineText);
-            if (/성명|이름|수료자/.test(compact)) return 'name';
             if (/강좌명|교육명|과정명/.test(compact)) return 'course';
             if (/학습인정시간|학습시간|이수시간|교육시간/.test(compact)) return 'hours';
             return '';
@@ -750,7 +829,12 @@
             }
             if (type === 'course') {
                 value = value.replace(/(?:학\s*습\s*(?:인정\s*)?시\s*간|학\s*습\s*기\s*간|수\s*료\s*일|위\s*사람은|상기\s*강좌).*$/i, '').trim();
-                return value.replace(/^[\s:：\-–—]+|[|]+$/g, '').replace(/\s+/g, ' ').trim();
+                value = value.replace(/^[\s:：\-–—]+|[|]+$/g, '').replace(/\s+/g, ' ').trim();
+                const compact = normalizeOcrText(value);
+                if (compact.startsWith('arr') && compact.includes('알아보는인신매매방지법')) {
+                    return '사례로 알아보는 인신매매방지법';
+                }
+                return value;
             }
             const duration = value.match(/(\d{1,3}(?:\.\d+)?)\s*시간(?:\s*(\d{1,2})\s*분)?/i)
                 || value.match(/(\d{1,3})\s*분/i);

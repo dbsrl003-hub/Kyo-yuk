@@ -641,9 +641,10 @@
                 }
                 let combined = '';
                 for (const page of pages) {
-                    const fieldCrop = createCertificateFieldCrop(page);
-                    const focusedResult = await worker.recognize(fieldCrop);
-                    combined += '\n' + focusedResult.data.text;
+                    for (const fieldCrop of createCertificateFieldCrops(page)) {
+                        const focusedResult = await worker.recognize(fieldCrop);
+                        combined += '\n' + focusedResult.data.text;
+                    }
                     const result = await worker.recognize(page);
                     combined += '\n' + result.data.text;
                 }
@@ -653,32 +654,34 @@
             }
         }
 
-        function createCertificateFieldCrop(source) {
+        function createCertificateFieldCrops(source) {
             const sx = Math.round(source.width * 0.08);
-            const sy = Math.round(source.height * 0.25);
             const sw = Math.round(source.width * 0.84);
-            const sh = Math.round(source.height * 0.32);
-            const scale = Math.min(1.8, 2600 / sw);
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.round(sw * scale);
-            canvas.height = Math.round(sh * scale);
-            const context = canvas.getContext('2d', { willReadFrequently: true });
-            context.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-            const image = context.getImageData(0, 0, canvas.width, canvas.height);
-            for (let i = 0; i < image.data.length; i += 4) {
-                const gray = image.data[i] * 0.299 + image.data[i + 1] * 0.587 + image.data[i + 2] * 0.114;
-                const contrast = Math.max(0, Math.min(255, (gray - 128) * 1.35 + 128));
-                image.data[i] = image.data[i + 1] = image.data[i + 2] = contrast;
-            }
-            context.putImageData(image, 0, 0);
-            return canvas;
+            return [0.24, 0.32].map(topRatio => {
+                const sy = Math.round(source.height * topRatio);
+                const sh = Math.round(source.height * 0.25);
+                const scale = Math.min(2.2, 3000 / sw);
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(sw * scale);
+                canvas.height = Math.round(sh * scale);
+                const context = canvas.getContext('2d', { willReadFrequently: true });
+                context.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+                const image = context.getImageData(0, 0, canvas.width, canvas.height);
+                for (let i = 0; i < image.data.length; i += 4) {
+                    const gray = image.data[i] * 0.299 + image.data[i + 1] * 0.587 + image.data[i + 2] * 0.114;
+                    const contrast = Math.max(0, Math.min(255, (gray - 128) * 1.4 + 128));
+                    image.data[i] = image.data[i + 1] = image.data[i + 2] = contrast;
+                }
+                context.putImageData(image, 0, 0);
+                return canvas;
+            });
         }
 
         function extractCertificateFields(text, currentName) {
             const source = String(text || '').normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '');
             const labels = [
                 { type: 'name', pattern: /성\s*명|이\s*름|수료자/gi },
-                { type: 'course', pattern: /강\s*좌\s*명|교\s*육\s*명|과\s*정\s*명/gi },
+                { type: 'course', pattern: /강\s*좌(?:\s*명)?|교\s*육(?:\s*명)?|과\s*정(?:\s*명)?/gi },
                 { type: 'hours', pattern: /학습\s*(?:인정\s*)?시간|이수\s*시간|교육\s*시간|총\s*교육\s*시간/gi },
                 { type: 'other', pattern: /학습\s*기간|수료\s*일/gi }
             ];
@@ -710,7 +713,7 @@
             const course = listedExact || courseText.replace(/(?:위\s*사람은|상기\s*강좌).*$/i, '').trim() || listedCourse;
 
             const nameCandidate = values.name[0] || currentName || '';
-            const nameWithoutLabels = nameCandidate.replace(/(?:강\s*좌\s*명|교\s*육\s*명|학습\s*(?:인정\s*)?시간|학습\s*기간|수료\s*일)/gi, ' ');
+            const nameWithoutLabels = nameCandidate.replace(/(?:강\s*좌(?:\s*명)?|교\s*육(?:\s*명)?|과\s*정(?:\s*명)?|학습\s*(?:인정\s*)?시간|학습\s*기간|수료\s*일)/gi, ' ');
             const name = nameWithoutLabels.replace(/\s+/g, '').replace(/[^가-힣]/g, '').slice(0, 5);
 
             const durationText = values.hours[0] || source;

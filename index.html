@@ -729,8 +729,12 @@
                     const lines = (overview.data.blocks || []).flatMap(block =>
                         (block.paragraphs || []).flatMap(paragraph => paragraph.lines || [])
                     );
+                    // Tesseract's block output can omit a small/low-contrast line while
+                    // still including it in data.text. Keep both sources so the hours
+                    // line is not lost on a phone screenshot or a tilted camera photo.
                     const fallbackLines = String(overview.data.text || '').split(/\r?\n/).filter(Boolean).map(text => ({ text, bbox: null, confidence: 0 }));
-                    const detectedLines = lines.length ? lines : fallbackLines;
+                    const seen = new Set(lines.map(line => normalizeOcrText(line.text)));
+                    const detectedLines = [...lines, ...fallbackLines.filter(line => !seen.has(normalizeOcrText(line.text)))];
                     for (const line of detectedLines) {
                         const type = certificateFieldType(line.text);
                         if (type) candidates[type].push({ line, band, page });
@@ -818,7 +822,7 @@
             const patterns = {
                 name: /(?:성\s*명|이\s*름|수료자)\s*[:：]?\s*/i,
                 course: /(?:강\s*좌\s*명|교\s*육\s*명|과\s*정\s*명)\s*[:：]?\s*/i,
-                hours: /(?:학습\s*(?:인정\s*)?시간|이수\s*시간|교육\s*시간|총\s*교육\s*시간)\s*[:：]?\s*/i
+                hours: /(?:학\s*습\s*(?:인\s*정\s*)?시\s*간|이\s*수\s*시\s*간|교\s*육\s*시\s*간|총\s*교\s*육\s*시\s*간)\s*[:：]?\s*/i
             };
             const label = line.match(patterns[type]);
             if (!label) return type === 'hours' ? 0 : '';
@@ -836,8 +840,16 @@
                 }
                 return value;
             }
-            const duration = value.match(/(\d{1,3}(?:\.\d+)?)\s*시간(?:\s*(\d{1,2})\s*분)?/i)
-                || value.match(/(\d{1,3})\s*분/i);
+            // OCR may split Korean syllables (e.g. "학 습 시 간", "6 시 간")
+            // or confuse punctuation between the number and unit. Normalize those
+            // variants only after the hours label has been found, so dates elsewhere
+            // on the certificate cannot be mistaken for the training duration.
+            const durationText = value
+                .replace(/시\s*간/g, '시간')
+                .replace(/[，,·]/g, ' ')
+                .replace(/([0-9])\s*[|lI]\s*(?=시간)/g, '$1');
+            const duration = durationText.match(/(\d{1,3}(?:\.\d+)?)\s*시간(?:\s*(\d{1,2})\s*분)?/i)
+                || durationText.match(/(\d{1,3})\s*분/i);
             if (!duration) return 0;
             return duration[0].includes('분') && !duration[0].includes('시간')
                 ? Number(duration[1]) / 60

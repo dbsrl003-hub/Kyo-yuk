@@ -675,46 +675,56 @@
         }
 
         function extractCertificateFields(text, currentName) {
-            const normalizedText = normalizeOcrText(text);
-            const courses = getStoredCourses();
-            const lines = String(text || '').normalize('NFKC').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-            function labeledValue(labelPattern, nextLabelPattern) {
-                for (let i = 0; i < lines.length; i++) {
-                    const line = lines[i];
-                    const label = line.match(labelPattern);
-                    if (!label) continue;
-                    const inline = line.slice(label.index + label[0].length).replace(/^[\s:：\-–—]+/, '').trim();
-                    const values = inline ? [inline] : [];
-                    for (let j = i + 1; j < lines.length; j++) {
-                        const next = lines[j].trim();
-                        if (!next) continue;
-                        if (nextLabelPattern.test(next)) break;
-                        values.push(next);
-                        if (values.join(' ').length > 180) break;
-                    }
-                    if (values.length) return values.join(' ').trim();
+            const source = String(text || '').normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '');
+            const labels = [
+                { type: 'name', pattern: /성\s*명|이\s*름|수료자/gi },
+                { type: 'course', pattern: /강\s*좌\s*명|교\s*육\s*명|과\s*정\s*명/gi },
+                { type: 'hours', pattern: /학습\s*(?:인정\s*)?시간|이수\s*시간|교육\s*시간|총\s*교육\s*시간/gi },
+                { type: 'other', pattern: /학습\s*기간|수료\s*일/gi }
+            ];
+            const matches = [];
+            for (const label of labels) {
+                for (const match of source.matchAll(label.pattern)) {
+                    matches.push({ type: label.type, start: match.index, end: match.index + match[0].length });
                 }
-                return '';
             }
+            matches.sort((a, b) => a.start - b.start);
+            const values = { name: [], course: [], hours: [] };
+            for (let i = 0; i < matches.length; i++) {
+                const current = matches[i];
+                if (current.type === 'other') continue;
+                const next = matches.slice(i + 1).find(match => match.type !== current.type);
+                const end = next ? next.start : Math.min(source.length, current.end + 220);
+                const value = source.slice(current.end, end).replace(/^[\s:：\-–—]+/, '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+                if (value) values[current.type].push(value);
+            }
+
+            const courses = getStoredCourses();
+            const normalizedText = normalizeOcrText(source);
             const listedCourse = courses
                 .map(course => ({ course, key: normalizeOcrText(course) }))
                 .filter(entry => entry.key.length >= 4 && normalizedText.includes(entry.key))
                 .sort((a, b) => b.key.length - a.key.length)[0]?.course || '';
-            const courseText = labeledValue(/(?:강\s*좌\s*명|교\s*육\s*명|과\s*정\s*명)\s*[:：]?/i, /(?:성\s*명|학습\s*기간|학습\s*(?:인정\s*)?시간|수료일)/i);
-            const cleanedCourseText = courseText.replace(/\s+(?:학습기간|학습인정시간|수료일).*$/i, '').trim();
-            const listedExact = courses.find(course => normalizeOcrText(course) === normalizeOcrText(cleanedCourseText));
-            const extractedCourse = listedExact || cleanedCourseText || listedCourse;
-            const labeledHours = labeledValue(/(?:학습\s*(?:인정\s*)?시간|이수\s*시간|교육\s*시간|총\s*교육\s*시간)\s*[:：]?/i, /(?:성\s*명|강\s*좌\s*명|교\s*육\s*명|이\s*름)/i);
-            const durationText = labeledHours || text;
+            const courseText = values.course[0] || '';
+            const listedExact = courses.find(course => normalizeOcrText(course) === normalizeOcrText(courseText));
+            const course = listedExact || courseText.replace(/(?:위\s*사람은|상기\s*강좌).*$/i, '').trim() || listedCourse;
+
+            const nameCandidate = values.name[0] || currentName || '';
+            const nameWithoutLabels = nameCandidate.replace(/(?:강\s*좌\s*명|교\s*육\s*명|학습\s*(?:인정\s*)?시간|학습\s*기간|수료\s*일)/gi, ' ');
+            const name = nameWithoutLabels.replace(/\s+/g, '').replace(/[^가-힣]/g, '').slice(0, 5);
+
+            const durationText = values.hours[0] || source;
             const durationMatch = durationText.match(/(\d{1,3}(?:\.\d+)?)\s*시간(?:\s*(\d{1,2})\s*분)?/i)
                 || durationText.match(/(\d{1,3})\s*분/i);
-            const nameText = labeledValue(/(?:성\s*명|이\s*름|수료자)\s*[:：]?/i, /(?:강\s*좌\s*명|교\s*육\s*명|학습\s*기간|학습\s*(?:인정\s*)?시간)/i);
-            const compactName = nameText.replace(/\s+/g, '').match(/[가-힣]{2,5}/)?.[0]
-                || text.match(/(?:성\s*명|이\s*름|수료자)\s*[:：]?\s*([가-힣](?:\s*[가-힣]){1,4})/)?.[1]?.replace(/\s+/g, '');
+            const hours = durationMatch
+                ? (durationMatch[0].includes('분') && !durationMatch[0].includes('시간')
+                    ? Number(durationMatch[1]) / 60
+                    : Number(durationMatch[1]) + (Number(durationMatch[2]) || 0) / 60)
+                : 0;
             return {
-                name: compactName || currentName || '',
-                course: extractedCourse,
-                hours: durationMatch ? (durationMatch[0].includes('분') && !durationMatch[0].includes('시간') ? Number(durationMatch[1]) / 60 : Number(durationMatch[1]) + (Number(durationMatch[2]) || 0) / 60) : 0
+                name,
+                course,
+                hours
             };
         }
 

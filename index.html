@@ -35,6 +35,16 @@
         .card-shadow {
             box-shadow: rgba(0, 0, 0, 0.04) 0px 4px 12px 0px;
         }
+        #cert-table-body td { vertical-align: middle; }
+        .cert-nowrap { white-space: nowrap; }
+        .cert-course { word-break: keep-all; overflow-wrap: anywhere; line-height: 1.55; }
+        .cert-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 220px; white-space: nowrap; }
+        .cert-actions button { flex: 0 0 auto; white-space: nowrap; }
+        @media (max-width: 640px) {
+            main { padding-left: 1rem !important; padding-right: 1rem !important; }
+            #view-submit > div { padding: 1.5rem; }
+            footer { flex-wrap: wrap; gap: 0.75rem; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased justify-between">
@@ -49,7 +59,7 @@
                 <div>
                     <div class="flex items-center gap-2">
                         <h1 class="text-xl font-extrabold text-[#090c1d]">활동지원사 수료증 센터</h1>
-                        <span class="bg-[#f8f9fa] border border-[#e8e8e8] text-[#0091ff] text-[10px] font-mono font-bold px-2 py-0.5 btn-pill uppercase tracking-wider">v7.6 PW-5612</span>
+                        <span class="bg-[#f8f9fa] border border-[#e8e8e8] text-[#0091ff] text-[10px] font-mono font-bold px-2 py-0.5 btn-pill uppercase tracking-wider">수료증 관리</span>
                     </div>
                     <p class="text-xs text-[#646464] mt-0.5">수원 장애인복지관 교육 이수 통합 관리 플랫폼</p>
                 </div>
@@ -68,7 +78,7 @@
 
         <!-- 1️⃣ 수료증 제출 뷰 (활동지원사용) -->
         <section id="view-submit" class="max-w-2xl mx-auto">
-            <div class="bg-white p-10 rounded-[20px] border border-[#e8e8e8] card-shadow">
+            <div class="bg-white p-6 sm:p-10 rounded-[20px] border border-[#e8e8e8] card-shadow">
                 <div class="mb-8">
                     <div class="inline-flex items-center gap-1.5 bg-[#f8f9fa] border border-[#e8e8e8] text-[#0091ff] text-xs font-bold px-3 py-1 btn-pill mb-3">
                         <span class="w-1.5 h-1.5 rounded-full bg-[#0091ff]"></span>
@@ -117,8 +127,8 @@
 
         <!-- 2️⃣ 관리자 대시보드 뷰 -->
         <section id="view-admin" class="hidden space-y-6">
-            <div class="flex items-center justify-between bg-white p-4 rounded-[16px] border border-[#e8e8e8] card-shadow">
-                <div class="flex items-center gap-2">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-4 rounded-[16px] border border-[#e8e8e8] card-shadow">
+                <div class="flex flex-wrap items-center gap-2">
                     <button onclick="switchAdminSubTab('certs')" id="subtab-certs-btn" class="px-5 py-2 text-xs font-bold bg-[#202020] text-white btn-pill transition">
                         📋 수료증 제출 명단 관리
                     </button>
@@ -126,7 +136,7 @@
                         ⚙️ 교육 과정 목록 관리
                     </button>
                 </div>
-                <div class="flex items-center gap-3">
+                <div class="flex flex-wrap items-center gap-3">
                     <span class="text-xs text-[#646464] font-mono" id="logged-in-user-label">접속 계정: 관리자</span>
                     <button onclick="handleLogout()" class="px-3 py-1 text-xs font-bold bg-gray-100 text-gray-600 hover:bg-gray-200 btn-pill transition">로그아웃</button>
                 </div>
@@ -142,7 +152,7 @@
                         </div>
                         <p class="text-xs text-[#646464] mt-1">활동지원사들이 제출한 내역을 검토하고 필요시 [수정]할 수 있습니다.</p>
                     </div>
-                    <div class="flex items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-3">
                         <button onclick="fetchCertificates()" class="px-4 py-2.5 text-xs font-bold text-[#202020] border border-[#e8e8e8] btn-pill hover:bg-[#f8f9fa] transition flex items-center gap-1.5">
                             🔄 새로고침
                         </button>
@@ -154,17 +164,21 @@
 
                 <div class="bg-white rounded-[16px] border border-[#e8e8e8] overflow-hidden card-shadow">
                     <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse text-sm">
+                        <table class="w-full min-w-[1080px] table-fixed text-left border-collapse text-sm">
+                            <colgroup>
+                                <col style="width:9%"><col style="width:9%"><col style="width:25%"><col style="width:8%">
+                                <col style="width:9%"><col style="width:11%"><col style="width:9%"><col style="width:20%">
+                            </colgroup>
                             <thead class="bg-[#f8f9fa] border-b border-[#e8e8e8] text-[#838383] font-mono text-[11px] uppercase tracking-wider">
                                 <tr>
-                                    <th class="py-4 px-5">성명</th>
-                                    <th class="py-4 px-5">생년월일</th>
+                                    <th class="py-4 px-3 whitespace-nowrap">성명</th>
+                                    <th class="py-4 px-3 whitespace-nowrap">생년월일</th>
                                     <th class="py-4 px-5">교육 강좌명</th>
-                                    <th class="py-4 px-5">이수 시간</th>
-                                    <th class="py-4 px-5">검토 상태</th>
-                                    <th class="py-4 px-5">제출 일자</th>
-                                    <th class="py-4 px-5">원본 문서</th>
-                                    <th class="py-4 px-5 text-right">내역 관리</th>
+                                    <th class="py-4 px-3 whitespace-nowrap">이수 시간</th>
+                                    <th class="py-4 px-3 whitespace-nowrap">검토 상태</th>
+                                    <th class="py-4 px-3 whitespace-nowrap">제출 일자</th>
+                                    <th class="py-4 px-3 whitespace-nowrap">원본 문서</th>
+                                    <th class="py-4 px-3 text-right whitespace-nowrap">내역 관리</th>
                                 </tr>
                             </thead>
                             <tbody id="cert-table-body" class="divide-y divide-[#e8e8e8]"></tbody>
@@ -529,21 +543,22 @@
             certificateCache = new Map(rowsWithUrls.map(item => [String(item.id), item]));
             tbody.innerHTML = rowsWithUrls.map(item => `
                 <tr class="hover:bg-[#f8f9fa] transition">
-                    <td class="py-4 px-5 font-bold text-[#090c1d]">${escapeHtml(item.assistant_name || '')}</td>
-                    <td class="py-4 px-5 text-[#646464] font-mono text-xs">${escapeHtml(item.birth_date || '')}</td>
-                    <td class="py-4 px-5 font-medium text-[#202020]">${escapeHtml(item.course_name || '분석 대기')}</td>
-                    <td class="py-4 px-5"><span class="bg-purple-50 text-[#6647f0] font-bold px-2.5 py-1 btn-pill font-mono text-xs">${Number(item.training_hours) || 0}시간</span></td>
-                    <td class="py-4 px-5 text-xs font-bold">${escapeHtml(statusLabel(item.status))}</td>
-                    <td class="py-4 px-5 text-[#838383] font-mono text-xs">${new Date(item.created_at).toLocaleDateString()}</td>
-                    <td class="py-4 px-5">
+                    <td class="py-4 px-3 font-bold text-[#090c1d] cert-nowrap">${escapeHtml(item.assistant_name || '')}</td>
+                    <td class="py-4 px-3 text-[#646464] font-mono text-xs cert-nowrap">${escapeHtml(item.birth_date || '')}</td>
+                    <td class="py-4 px-3 font-medium text-[#202020] cert-course">${escapeHtml(item.course_name || '분석 대기')}</td>
+                    <td class="py-4 px-3 cert-nowrap"><span class="bg-purple-50 text-[#6647f0] font-bold px-2.5 py-1 btn-pill font-mono text-xs">${Number(item.training_hours) || 0}시간</span></td>
+                    <td class="py-4 px-3 text-xs font-bold cert-nowrap">${escapeHtml(statusLabel(item.status))}</td>
+                    <td class="py-4 px-3 text-[#838383] font-mono text-xs cert-nowrap">${new Date(item.created_at).toLocaleDateString()}</td>
+                    <td class="py-4 px-3 cert-nowrap">
                         <a href="${escapeHtml(item.signedUrl || '#')}" target="_blank" rel="noopener" class="text-[#0091ff] hover:underline font-bold text-xs font-mono">문서 보기 ↗</a>
                     </td>
-                    <td class="py-4 px-5 text-right flex items-center justify-end gap-1.5">
+                    <td class="py-4 px-3 text-right">
+                        <div class="cert-actions">
                         <button onclick="analyzeCertificate('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-purple-50 text-purple-700 hover:bg-purple-100 btn-pill transition">🔎 분석</button>
-                        <button onclick="openCertEditModal('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-blue-50 text-blue-600 hover:bg-blue-100 btn-pill transition">✏️ 수정
-                        </button>
+                        <button onclick="openCertEditModal('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-blue-50 text-blue-600 hover:bg-blue-100 btn-pill transition">✏️ 수정</button>
                         ${item.status === 'approved' ? '' : `<button onclick="approveCertificate('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-green-50 text-green-700 hover:bg-green-100 btn-pill transition">승인</button>`}
                         <button onclick="deleteCertificateRow('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-red-50 text-red-600 hover:bg-red-100 btn-pill transition">🗑️ 삭제</button>
+                        </div>
                     </td>
                 </tr>
             `).join('');

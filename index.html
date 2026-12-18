@@ -1038,6 +1038,26 @@
                         }
                     }
                 }
+                // A full detail-block pass catches certificates where the compact
+                // label/value row was not segmented into a single Tesseract line.
+                if (!fields.course || !(fields.hours > 0)) {
+                    await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+                    for (const page of orientedPages) {
+                        const detail = await worker.recognize(createCertificateInfoBand(page), {}, { text: true });
+                        const detailLines = String(detail.data.text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+                        for (let i = 0; i < detailLines.length; i++) {
+                            if (!fields.course) {
+                                const course = parseCertificateFieldLine('course', detailLines[i]);
+                                if (course) fields.course = course;
+                            }
+                            if (!(fields.hours > 0)) {
+                                const hours = parseCertificateFieldLine('hours', `${detailLines[i]} ${detailLines[i + 1] || ''}`);
+                                if (hours > 0) fields.hours = hours;
+                            }
+                        }
+                        if (fields.course && fields.hours > 0) break;
+                    }
+                }
                 // Some photographed certificates split the duration label and value
                 // into separate OCR lines. Re-scan a larger crop of the detail block
                 // and try adjacent lines together before leaving hours blank.
@@ -1151,8 +1171,13 @@
                 hours: /(?:학\s*습\s*(?:인\s*정\s*)?시\s*간|이\s*수\s*시\s*간|교\s*육\s*시\s*간|총\s*교\s*육\s*시\s*간)\s*[:：]?\s*/i
             };
             const label = line.match(patterns[type]);
-            if (!label) return type === 'hours' ? 0 : '';
-            let value = line.slice(label.index + label[0].length).replace(/^[\s:：\-–—]+/, '').trim();
+            if (!label && type !== 'hours') return '';
+            // Accept a duration if OCR dropped part of its label but retained a
+            // learning/completion cue on the same detail row.
+            if (!label && !/(?:학습|인정|이수|교육|시\s*간)/.test(line)) return 0;
+            let value = label
+                ? line.slice(label.index + label[0].length).replace(/^[\s:：\-–—]+/, '').trim()
+                : line;
             if (type === 'name') {
                 value = value.replace(/(?:강\s*좌(?:\s*명)?|교\s*육\s*명|학습\s*(?:인정\s*)?시간).*$/i, '');
                 return value.replace(/\s+/g, '').match(/^[가-힣]{2,5}/)?.[0] || '';
@@ -1161,6 +1186,9 @@
                 value = value.replace(/(?:학\s*습\s*(?:인정\s*)?시\s*간|학\s*습\s*기\s*간|수\s*료\s*일|위\s*사람은|상기\s*강좌).*$/i, '').trim();
                 value = value.replace(/^[\s:：\-–—]+|[|]+$/g, '').replace(/\s+/g, ' ').trim();
                 const compact = normalizeOcrText(value);
+                if (compact.includes('사회복지') && compact.includes('성희롱예방교육')) {
+                    return '사회복지 종사자를 위한 성희롱 예방교육';
+                }
                 if (compact.startsWith('arr') && compact.includes('알아보는인신매매방지법')) {
                     return '사례로 알아보는 인신매매방지법';
                 }

@@ -163,7 +163,7 @@
                             <h2 class="text-xl font-extrabold text-[#090c1d]">제출 명단 및 누적 이수 현황</h2>
                             <span id="total-count-badge" class="bg-[#f8f9fa] text-[#202020] text-xs font-mono font-bold px-2.5 py-1 btn-pill border border-[#e8e8e8]">총 0건</span>
                         </div>
-                        <p class="text-xs text-[#646464] mt-1">새 제출은 자동 분석되어 목록에 반영됩니다. 분석 결과를 원본과 대조한 뒤 승인해 주세요.</p>
+                        <p class="text-xs text-[#646464] mt-1">새 제출은 5분마다 확인되어 분석 결과가 목록에 반영됩니다. 새로고침을 누르면 즉시 목록을 다시 불러옵니다. 분석 결과를 원본과 대조한 뒤 승인해 주세요.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-3">
                         <button onclick="fetchCertificates()" class="px-4 py-2.5 text-xs font-bold text-[#202020] border border-[#e8e8e8] btn-pill hover:bg-[#f8f9fa] transition flex items-center gap-1.5">
@@ -760,7 +760,7 @@
                     submittedCount++;
                 }
 
-                alert(`${submittedCount}건의 수료증이 제출되었습니다. 관리자 검토 후 승인됩니다.`);
+                alert('제출이 완료되었습니다.');
                 document.getElementById('upload-form').reset();
                 resetSelectedFilePreview();
 
@@ -1045,7 +1045,7 @@
         }
 
         function statusLabel(status) {
-            return ({pending:'분석 대기', needs_review:'검토 필요', approved:'승인 완료'})[status] || status || '검토 필요';
+            return ({pending:'분석 중', needs_review:'검토 필요', approved:'승인 완료'})[status] || status || '검토 필요';
         }
 
         function formatTrainingDuration(hoursValue) {

@@ -86,7 +86,7 @@
                         활동지원사 간편 수료증 제출
                     </div>
                     <h2 class="text-3xl font-extrabold text-[#090c1d]">교육 수료증 제출하기</h2>
-                    <p class="text-sm text-[#646464] mt-2">생년월일과 수료증 파일을 제출해 주세요. 성명·교육 과정·이수 시간은 관리자 화면에서 수료증을 분석해 입력합니다.</p>
+                    <p class="text-sm text-[#646464] mt-2">성명, 휴대전화 뒷자리 4자리와 수료증 파일을 제출해 주세요. 성명·교육 과정·이수 시간은 관리자 화면에서 수료증을 분석해 입력합니다.</p>
                     
                     <!-- 안내 문구 -->
                     <div class="mt-4 p-3.5 bg-blue-50 border border-blue-100 rounded-[12px] text-xs font-bold text-[#0066cc] flex items-center gap-2">
@@ -102,8 +102,8 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-[#202020] uppercase tracking-wider mb-2 font-mono">02. 생년월일 (6자리) <span class="text-red-500">*</span></label>
-                        <input type="text" id="input-birth" required maxlength="6" placeholder="예: 990303" class="w-full px-4 py-3.5 rounded-[9px] border border-[#d4d4d4] text-sm focus:border-[#0091ff] focus:outline-none transition">
+                        <label class="block text-xs font-bold text-[#202020] uppercase tracking-wider mb-2 font-mono">02. 휴대전화 뒷자리 (숫자 4자리) <span class="text-red-500">*</span></label>
+                        <input type="text" id="input-phone-last4" required maxlength="4" inputmode="numeric" pattern="[0-9]{4}" autocomplete="off" placeholder="예: 1234" oninput="this.value=this.value.replace(/\D/g,'').slice(0,4)" class="w-full px-4 py-3.5 rounded-[9px] border border-[#d4d4d4] text-sm focus:border-[#0091ff] focus:outline-none transition">
                     </div>
 
                     <div>
@@ -208,7 +208,7 @@
                                 <tr>
                                     <th class="py-4 px-2 text-center"><input type="checkbox" id="select-visible-certs" aria-label="현재 목록 전체 선택" onchange="toggleVisibleCertificateSelection(this)"></th>
                                     <th class="py-4 px-3 whitespace-nowrap">성명</th>
-                                    <th class="py-4 px-3 whitespace-nowrap">생년월일</th>
+                                    <th class="py-4 px-3 whitespace-nowrap">휴대전화 뒷자리</th>
                                     <th class="py-4 px-5">교육 강좌명</th>
                                     <th class="py-4 px-3 whitespace-nowrap">이수 시간</th>
                                     <th class="py-4 px-3 whitespace-nowrap">검토 상태</th>
@@ -716,15 +716,15 @@
 
             const btn = document.getElementById('btn-submit');
             const name = document.getElementById('input-name').value.trim();
-            const birth = document.getElementById('input-birth').value.trim();
+            const phoneLast4 = document.getElementById('input-phone-last4').value.trim();
             const files = Array.from(document.getElementById('input-file').files || []);
             if (!name) {
                 alert('성명을 입력해 주세요.');
                 document.getElementById('input-name').focus();
                 return;
             }
-            if (!/^\d{6}$/.test(birth)) {
-                alert('생년월일은 숫자 6자리로 입력해 주세요.');
+            if (!/^\d{4}$/.test(phoneLast4)) {
+                alert('휴대전화 뒷자리는 숫자 4자리로 입력해 주세요.');
                 return;
             }
             if (!files.length || files.length > 10 || files.some(file => file.size > 10 * 1024 * 1024 || !['image/jpeg', 'image/png', 'application/pdf'].includes(file.type))) {
@@ -746,7 +746,8 @@
 
                     const { error: dbError } = await supabaseClient.from('certificates').insert([{
                         assistant_name: name,
-                        birth_date: birth,
+                        // Keep using the existing database column to avoid requiring a migration.
+                        birth_date: phoneLast4,
                         image_url: fileData.path,
                         course_name: '분석 대기',
                         training_hours: 0,
@@ -866,7 +867,7 @@
                 <tr class="hover:bg-[#f8f9fa] transition">
                     <td class="py-4 px-2 text-center"><input type="checkbox" class="cert-select-checkbox" value="${escapeHtml(String(item.id))}" aria-label="${escapeHtml(item.assistant_name || '미입력')} 수료증 선택" onchange="updateBulkApprovalControls()"></td>
                     <td class="py-4 px-3 font-bold text-[#090c1d] cert-nowrap">${escapeHtml(item.assistant_name || '')}</td>
-                    <td class="py-4 px-3 text-[#646464] font-mono text-xs cert-nowrap">${escapeHtml(item.birth_date || '')}</td>
+                    <td class="py-4 px-3 text-[#646464] font-mono text-xs cert-nowrap">${escapeHtml(getPhoneLast4(item))}</td>
                     <td class="py-4 px-3 font-medium text-[#202020] cert-course">${escapeHtml(item.course_name || '분석 대기')}</td>
                     <td class="py-4 px-3 cert-nowrap"><span class="bg-purple-50 text-[#6647f0] font-bold px-2.5 py-1 btn-pill font-mono text-xs">${formatTrainingDuration(item.training_hours)}</span></td>
                     <td class="py-4 px-3 text-xs font-bold cert-nowrap">${escapeHtml(statusLabel(item.status))}</td>
@@ -1052,6 +1053,13 @@
             const hours = Math.floor(totalMinutes / 60);
             const minutes = totalMinutes % 60;
             return minutes ? `${hours}시간 ${minutes}분` : `${hours}시간`;
+        }
+
+        function getPhoneLast4(item) {
+            const storedValue = String(item?.birth_date || '').trim();
+            // Existing six-digit birth dates are legacy data; don't expose them under
+            // the new phone-suffix label. They appear blank until staff updates them.
+            return /^\d{4}$/.test(storedValue) ? storedValue : '미입력';
         }
 
         function normalizeOcrText(value) {
@@ -1477,7 +1485,7 @@
 
             const headerRow = worksheet.getRow(3);
             headerRow.height = 25;
-            const headers = ['지원사 성명', '생년월일', '교육시간', '이수 교육과정명'];
+            const headers = ['지원사 성명', '휴대전화 뒷자리', '교육시간', '이수 교육과정명'];
             
             headers.forEach((text, idx) => {
                 const cell = headerRow.getCell(idx + 1);
@@ -1494,7 +1502,7 @@
 
                 row.getCell(1).value = item.assistant_name;
                 row.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
-                row.getCell(2).value = item.birth_date;
+                row.getCell(2).value = getPhoneLast4(item);
                 row.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
                 row.getCell(3).value = (parseFloat(item.training_hours) || 0) / 24;
                 row.getCell(3).numFmt = '[h]"시간" mm"분"';

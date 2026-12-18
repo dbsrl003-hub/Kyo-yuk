@@ -194,6 +194,9 @@
                         </select>
                         <button onclick="clearCertificateFilters()" class="px-3 py-2 text-xs font-bold border border-[#e8e8e8] rounded-lg hover:bg-[#f8f9fa]">필터 초기화</button>
                         <button id="bulk-approve-button" onclick="bulkApproveSelectedCertificates()" disabled class="px-3 py-2 text-xs font-bold text-white bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed rounded-lg">선택 항목 일괄 승인 (0)</button>
+                        <button id="bulk-print-selected-button" onclick="printSelectedCertificates()" disabled class="px-3 py-2 text-xs font-bold text-white bg-indigo-600 disabled:bg-gray-300 disabled:cursor-not-allowed rounded-lg">선택 항목 인쇄 (0)</button>
+                        <button onclick="printVisibleCertificates()" class="px-3 py-2 text-xs font-bold text-indigo-700 border border-indigo-200 hover:bg-indigo-50 rounded-lg">현재 목록 일괄 인쇄</button>
+                        <button onclick="printCertificatesByName()" class="px-3 py-2 text-xs font-bold text-indigo-700 border border-indigo-200 hover:bg-indigo-50 rounded-lg">이름별 인쇄</button>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full min-w-[1450px] table-fixed text-left border-collapse text-sm">
@@ -203,7 +206,7 @@
                             </colgroup>
                             <thead class="bg-[#f8f9fa] border-b border-[#e8e8e8] text-[#838383] font-mono text-[11px] uppercase tracking-wider">
                                 <tr>
-                                    <th class="py-4 px-2 text-center"><input type="checkbox" id="select-visible-certs" aria-label="현재 목록 승인 가능 항목 전체 선택" onchange="toggleVisibleCertificateSelection(this)"></th>
+                                    <th class="py-4 px-2 text-center"><input type="checkbox" id="select-visible-certs" aria-label="현재 목록 전체 선택" onchange="toggleVisibleCertificateSelection(this)"></th>
                                     <th class="py-4 px-3 whitespace-nowrap">성명</th>
                                     <th class="py-4 px-3 whitespace-nowrap">생년월일</th>
                                     <th class="py-4 px-5">교육 강좌명</th>
@@ -861,7 +864,7 @@
             }
             tbody.innerHTML = items.map(item => `
                 <tr class="hover:bg-[#f8f9fa] transition">
-                    <td class="py-4 px-2 text-center"><input type="checkbox" class="cert-select-checkbox" value="${escapeHtml(String(item.id))}" aria-label="${escapeHtml(item.assistant_name || '미입력')} 수료증 선택" ${canBulkApproveCertificate(item) ? '' : 'disabled'} onchange="updateBulkApprovalControls()"></td>
+                    <td class="py-4 px-2 text-center"><input type="checkbox" class="cert-select-checkbox" value="${escapeHtml(String(item.id))}" aria-label="${escapeHtml(item.assistant_name || '미입력')} 수료증 선택" onchange="updateBulkApprovalControls()"></td>
                     <td class="py-4 px-3 font-bold text-[#090c1d] cert-nowrap">${escapeHtml(item.assistant_name || '')}</td>
                     <td class="py-4 px-3 text-[#646464] font-mono text-xs cert-nowrap">${escapeHtml(item.birth_date || '')}</td>
                     <td class="py-4 px-3 font-medium text-[#202020] cert-course">${escapeHtml(item.course_name || '분석 대기')}</td>
@@ -869,7 +872,10 @@
                     <td class="py-4 px-3 text-xs font-bold cert-nowrap">${escapeHtml(statusLabel(item.status))}</td>
                     <td class="py-4 px-3 text-[#838383] font-mono text-xs cert-nowrap">${new Date(item.created_at).toLocaleDateString()}</td>
                     <td class="py-4 px-3 cert-nowrap">
+                        <div class="flex items-center gap-2">
                         <a href="${escapeHtml(item.signedUrl || '#')}" target="_blank" rel="noopener" class="text-[#0091ff] hover:underline font-bold text-xs font-mono">문서 보기 ↗</a>
+                        <button onclick="printCertificate('${escapeHtml(String(item.id))}')" class="px-2 py-1 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 btn-pill" title="이 수료증 인쇄">🖨️ 인쇄</button>
+                        </div>
                     </td>
                     <td class="py-4 px-3 text-right">
                         <div class="cert-actions">
@@ -892,12 +898,22 @@
         }
 
         function updateBulkApprovalControls(visibleItems = null) {
-            const checkboxes = [...document.querySelectorAll('.cert-select-checkbox:not(:disabled)')];
-            const checkedCount = checkboxes.filter(checkbox => checkbox.checked).length;
+            const checkboxes = [...document.querySelectorAll('.cert-select-checkbox')];
+            const checked = checkboxes.filter(checkbox => checkbox.checked);
+            const checkedCount = checked.length;
+            const eligibleCount = checked.filter(checkbox => {
+                const item = certificateCache.get(String(checkbox.value));
+                return item && canBulkApproveCertificate(item);
+            }).length;
             const button = document.getElementById('bulk-approve-button');
             if (button) {
-                button.disabled = checkedCount === 0;
-                button.textContent = `선택 항목 일괄 승인 (${checkedCount})`;
+                button.disabled = eligibleCount === 0;
+                button.textContent = `선택 항목 일괄 승인 (${eligibleCount})`;
+            }
+            const printButton = document.getElementById('bulk-print-selected-button');
+            if (printButton) {
+                printButton.disabled = checkedCount === 0;
+                printButton.textContent = `선택 항목 인쇄 (${checkedCount})`;
             }
             const selectAll = document.getElementById('select-visible-certs');
             if (selectAll) {
@@ -908,7 +924,7 @@
         }
 
         function toggleVisibleCertificateSelection(selectAll) {
-            document.querySelectorAll('.cert-select-checkbox:not(:disabled)').forEach(checkbox => { checkbox.checked = selectAll.checked; });
+            document.querySelectorAll('.cert-select-checkbox').forEach(checkbox => { checkbox.checked = selectAll.checked; });
             updateBulkApprovalControls();
         }
 
@@ -924,6 +940,95 @@
             if (error) return alert(`일괄 승인에 실패했습니다: ${error.message}`);
             alert(`${eligibleIds.length}건을 승인했습니다.`);
             await fetchCertificates();
+        }
+
+        function printCertificate(id) {
+            return printCertificateItems([String(id)]);
+        }
+
+        function printSelectedCertificates() {
+            const ids = [...document.querySelectorAll('.cert-select-checkbox:checked')].map(checkbox => checkbox.value);
+            return printCertificateItems(ids);
+        }
+
+        function printVisibleCertificates() {
+            const selectedName = document.getElementById('cert-filter-name')?.value || '';
+            const selectedCourse = document.getElementById('cert-filter-course')?.value || '';
+            const selectedStatus = document.getElementById('cert-filter-status')?.value || 'all';
+            const nameQuery = (document.getElementById('cert-search-name')?.value || '').replace(/\s+/g, '').toLowerCase();
+            const items = [...certificateCache.values()].filter(item =>
+                (!selectedName || item.assistant_name === selectedName) &&
+                (!selectedCourse || item.course_name === selectedCourse) &&
+                (selectedStatus === 'all' || (selectedStatus === 'approved' ? item.status === 'approved' : item.status !== 'approved')) &&
+                (!nameQuery || String(item.assistant_name || '').replace(/\s+/g, '').toLowerCase().includes(nameQuery))
+            );
+            return printCertificateItems(items.map(item => String(item.id)));
+        }
+
+        function printCertificatesByName() {
+            const selectedName = document.getElementById('cert-filter-name')?.value || '';
+            const query = (document.getElementById('cert-search-name')?.value || '').replace(/\s+/g, '').toLowerCase();
+            if (!selectedName && !query) return alert('성명을 선택하거나 성명 검색란에 이름을 입력해 주세요.');
+            const items = [...certificateCache.values()].filter(item => {
+                const name = String(item.assistant_name || '').replace(/\s+/g, '').toLowerCase();
+                return selectedName ? item.assistant_name === selectedName : name.includes(query);
+            });
+            if (!items.length) return alert('해당 성명의 수료증이 없습니다.');
+            return printCertificateItems(items.map(item => String(item.id)), `${selectedName || document.getElementById('cert-search-name').value} 수료증`);
+        }
+
+        async function printCertificateItems(ids, title = '수료증 인쇄') {
+            const uniqueIds = [...new Set(ids.map(String))];
+            const items = uniqueIds.map(id => certificateCache.get(id)).filter(Boolean);
+            if (!items.length) return alert('인쇄할 수료증을 선택해 주세요.');
+            const printWindow = window.open('', '_blank');
+            if (!printWindow) return alert('인쇄 창이 차단되었습니다. 팝업을 허용한 뒤 다시 시도해 주세요.');
+            printWindow.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>수료증 준비 중</title><style>body{font:16px sans-serif;padding:32px;color:#222}.sheet{page-break-after:always;break-after:page;text-align:center}.sheet:last-child{page-break-after:auto;break-after:auto}.sheet h2{font-size:16px;margin:0 0 12px}.sheet img{display:block;max-width:100%;max-height:92vh;object-fit:contain;margin:0 auto} @media print{@page{margin:8mm}body{padding:0}}</style></head><body><p>수료증 파일을 준비하고 있습니다…</p></body></html>');
+            printWindow.document.close();
+            try {
+                if (!window.pdfjsLib) throw new Error('PDF 출력 모듈을 불러오지 못했습니다.');
+                pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+                const sheets = [];
+                for (const item of items) {
+                    let url = item.signedUrl;
+                    const signed = await supabaseClient.storage.from('certificates').createSignedUrl(item.image_url, 300);
+                    if (signed.error) throw signed.error;
+                    url = signed.data.signedUrl || url;
+                    const response = await fetch(url);
+                    if (!response.ok) throw new Error(`“${item.assistant_name || '미입력'}” 수료증 파일을 불러오지 못했습니다.`);
+                    const blob = await response.blob();
+                    const label = `${item.assistant_name || '성명 미입력'} · ${item.course_name || '강좌명 미입력'}`;
+                    if (blob.type === 'application/pdf' || item.image_url.toLowerCase().includes('.pdf')) {
+                        const pdf = await pdfjsLib.getDocument({ data: await blob.arrayBuffer() }).promise;
+                        for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
+                            const page = await pdf.getPage(pageNo);
+                            const viewport = page.getViewport({ scale: 1.8 });
+                            const canvas = document.createElement('canvas');
+                            canvas.width = viewport.width;
+                            canvas.height = viewport.height;
+                            await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+                            sheets.push({ label: pageNo === 1 ? label : `${label} (${pageNo}/${pdf.numPages})`, image: canvas.toDataURL('image/jpeg', 0.94) });
+                        }
+                    } else {
+                        const image = await new Promise((resolve, reject) => {
+                            const reader = new FileReader();
+                            reader.onload = () => resolve(reader.result);
+                            reader.onerror = () => reject(new Error('이미지 파일을 변환하지 못했습니다.'));
+                            reader.readAsDataURL(blob);
+                        });
+                        sheets.push({ label, image });
+                    }
+                }
+                printWindow.document.title = title;
+                printWindow.document.body.innerHTML = sheets.map(sheet => `<section class="sheet"><h2>${escapeHtml(sheet.label)}</h2><img src="${sheet.image}" alt="${escapeHtml(sheet.label)}"></section>`).join('');
+                const images = [...printWindow.document.images];
+                await Promise.all(images.map(image => image.complete ? Promise.resolve() : new Promise(resolve => { image.onload = resolve; image.onerror = resolve; })));
+                printWindow.focus();
+                setTimeout(() => printWindow.print(), 300);
+            } catch (error) {
+                printWindow.close();
+                alert(`인쇄 준비에 실패했습니다: ${error.message}`);
+            }
         }
 
         function clearCertificateFilters() {

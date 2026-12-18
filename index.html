@@ -981,21 +981,41 @@
                     pages.push(canvas);
                 }
                 const candidates = { name: [], course: [], hours: [] };
-                for (const page of pages) {
-                    const band = createCertificateInfoBand(page);
-                    const overview = await worker.recognize(band, {}, { text: true, blocks: true });
-                    const lines = (overview.data.blocks || []).flatMap(block =>
-                        (block.paragraphs || []).flatMap(paragraph => paragraph.lines || [])
-                    );
-                    // Tesseract's block output can omit a small/low-contrast line while
-                    // still including it in data.text. Keep both sources so the hours
-                    // line is not lost on a phone screenshot or a tilted camera photo.
-                    const fallbackLines = String(overview.data.text || '').split(/\r?\n/).filter(Boolean).map(text => ({ text, bbox: null, confidence: 0 }));
-                    const seen = new Set(lines.map(line => normalizeOcrText(line.text)));
-                    const detectedLines = [...lines, ...fallbackLines.filter(line => !seen.has(normalizeOcrText(line.text)))];
-                    for (const line of detectedLines) {
-                        const type = certificateFieldType(line.text);
-                        if (type) candidates[type].push({ line, band, page });
+                const orientedPages = [];
+                for (const originalPage of pages) {
+                    let best = null;
+                    // Try the original direction first; rotate only when the expected
+                    // certificate fields are not both readable. This keeps ordinary
+                    // portrait scans fast while supporting sideways and upside-down photos.
+                    for (const degrees of [0, 90, 180, 270]) {
+                        const page = degrees === 0 ? originalPage : rotateCertificateCanvas(originalPage, degrees);
+                        const band = createCertificateInfoBand(page);
+                        const overview = await worker.recognize(band, {}, { text: true, blocks: true });
+                        const lines = (overview.data.blocks || []).flatMap(block =>
+                            (block.paragraphs || []).flatMap(paragraph => paragraph.lines || [])
+                        );
+                        // Tesseract can omit small/low-contrast lines from blocks while
+                        // retaining them in plain text. Merge both OCR outputs.
+                        const fallbackLines = String(overview.data.text || '').split(/\r?\n/).filter(Boolean).map(text => ({ text, bbox: null, confidence: 0 }));
+                        const seen = new Set(lines.map(line => normalizeOcrText(line.text)));
+                        const detectedLines = [...lines, ...fallbackLines.filter(line => !seen.has(normalizeOcrText(line.text)))];
+                        const localCandidates = { course: [], hours: [] };
+                        let score = 0;
+                        for (const line of detectedLines) {
+                            const type = certificateFieldType(line.text);
+                            if (!type) continue;
+                            localCandidates[type].push({ line, band, page });
+                            const parsed = parseCertificateFieldLine(type, line.text);
+                            if (type === 'course' && parsed) score += 3;
+                            if (type === 'hours' && parsed > 0) score += 4;
+                            if (!parsed) score += 0.25;
+                        }
+                        if (!best || score > best.score) best = { score, page, localCandidates, degrees };
+                        if (score >= 7) break;
+                    }
+                    if (best) {
+                        orientedPages.push(best.page);
+                        for (const type of ['course', 'hours']) candidates[type].push(...best.localCandidates[type]);
                     }
                 }
 
@@ -1023,7 +1043,7 @@
                 // and try adjacent lines together before leaving hours blank.
                 if (!(fields.hours > 0)) {
                     await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
-                    for (const page of pages) {
+                    for (const page of orientedPages) {
                         const detailCrop = createCertificateHoursFallbackCrop(createCertificateInfoBand(page));
                         const fallback = await worker.recognize(detailCrop, {}, { text: true });
                         const fallbackLines = String(fallback.data.text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -1044,6 +1064,18 @@
             } finally {
                 await worker.terminate();
             }
+        }
+
+        function rotateCertificateCanvas(source, degrees) {
+            const canvas = document.createElement('canvas');
+            const sideways = degrees === 90 || degrees === 270;
+            canvas.width = sideways ? source.height : source.width;
+            canvas.height = sideways ? source.width : source.height;
+            const context = canvas.getContext('2d');
+            context.translate(canvas.width / 2, canvas.height / 2);
+            context.rotate(degrees * Math.PI / 180);
+            context.drawImage(source, -source.width / 2, -source.height / 2);
+            return canvas;
         }
 
         function createCertificateInfoBand(source) {

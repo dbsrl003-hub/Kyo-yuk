@@ -178,6 +178,7 @@
                         <select id="cert-filter-name" onchange="renderCertificateRows()" class="max-w-[220px] px-3 py-2 rounded-lg border border-[#d4d4d4] text-xs bg-white">
                             <option value="">전체 성명</option>
                         </select>
+                        <input id="cert-search-name" type="search" oninput="renderCertificateRows()" placeholder="성명 검색" aria-label="성명 검색" class="w-40 px-3 py-2 rounded-lg border border-[#d4d4d4] text-xs focus:border-[#0091ff] focus:outline-none">
                         <label class="text-xs font-bold text-[#646464]" for="cert-filter-course">강좌명별 보기</label>
                         <select id="cert-filter-course" onchange="renderCertificateRows()" class="max-w-[320px] px-3 py-2 rounded-lg border border-[#d4d4d4] text-xs bg-white">
                             <option value="">전체 강좌명</option>
@@ -688,9 +689,11 @@
             if (!tbody) return;
             const selectedName = document.getElementById('cert-filter-name')?.value || '';
             const selectedCourse = document.getElementById('cert-filter-course')?.value || '';
+            const nameQuery = (document.getElementById('cert-search-name')?.value || '').replace(/\s+/g, '').toLowerCase();
             const items = [...certificateCache.values()].filter(item =>
                 (!selectedName || item.assistant_name === selectedName) &&
-                (!selectedCourse || item.course_name === selectedCourse)
+                (!selectedCourse || item.course_name === selectedCourse) &&
+                (!nameQuery || String(item.assistant_name || '').replace(/\s+/g, '').toLowerCase().includes(nameQuery))
             );
             if (!items.length) {
                 tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-[#838383] text-xs">선택한 조건에 해당하는 제출 내역이 없습니다.</td></tr>`;
@@ -722,6 +725,7 @@
         function clearCertificateFilters() {
             document.getElementById('cert-filter-name').value = '';
             document.getElementById('cert-filter-course').value = '';
+            document.getElementById('cert-search-name').value = '';
             renderCertificateRows();
         }
 

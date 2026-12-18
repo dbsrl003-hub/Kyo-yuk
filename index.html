@@ -38,7 +38,7 @@
         #cert-table-body td { vertical-align: middle; }
         .cert-nowrap { white-space: nowrap; }
         .cert-course { word-break: keep-all; overflow-wrap: anywhere; line-height: 1.55; }
-        .cert-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 220px; white-space: nowrap; }
+        .cert-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 280px; white-space: nowrap; flex-wrap: nowrap; }
         .cert-actions button { flex: 0 0 auto; white-space: nowrap; }
         .file-preview-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; border: 1px solid #e8e8e8; }
         @media (max-width: 640px) {
@@ -75,7 +75,7 @@
     </header>
 
     <!-- Main Content -->
-    <main class="flex-1 max-w-[1200px] w-full mx-auto px-6 py-10">
+    <main class="flex-1 max-w-[1600px] w-full mx-auto px-6 py-10">
 
         <!-- 1️⃣ 수료증 제출 뷰 (활동지원사용) -->
         <section id="view-submit" class="max-w-2xl mx-auto">
@@ -113,15 +113,15 @@
                                 <svg class="w-6 h-6 text-[#646464]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
                             </div>
                             <p class="text-sm font-bold text-[#202020]"><span class="text-[#0091ff]">파일 선택</span> 또는 드래그 앤 드롭</p>
-                            <p class="text-xs text-[#838383] mt-1 font-mono">JPG, PNG, PDF (최대 10MB)</p>
-                            <input type="file" id="input-file" accept="image/jpeg,image/png,application/pdf" required class="hidden" onchange="displayFileName(this)">
+                            <p class="text-xs text-[#838383] mt-1 font-mono">JPG, PNG, PDF (파일당 최대 10MB, 한 번에 최대 10개)</p>
+                            <input type="file" id="input-file" accept="image/jpeg,image/png,application/pdf" multiple required class="hidden" onchange="displayFileName(this)">
                         </div>
                         <div id="selected-file-card" class="hidden mt-3 p-4 bg-green-50 border border-green-200 rounded-[12px] flex items-center gap-3 text-left">
                             <img id="selected-image-preview" class="hidden file-preview-thumb" alt="선택한 수료증 미리보기">
                             <div id="selected-pdf-icon" class="hidden w-16 h-16 rounded-[10px] bg-white border border-red-100 text-red-600 font-extrabold flex items-center justify-center text-sm">PDF</div>
                             <div class="min-w-0 flex-1">
-                                <p class="text-xs font-bold text-green-800">파일이 선택되었습니다</p>
-                                <p id="file-name-display" class="text-sm font-bold text-[#202020] mt-1 break-all"></p>
+                                <p id="file-name-display" class="text-sm font-bold text-green-800">파일이 선택되었습니다</p>
+                                <div id="selected-files-list" class="text-xs text-[#202020] mt-1 space-y-1 break-all"></div>
                                 <p id="file-size-display" class="text-xs text-[#646464] mt-1"></p>
                             </div>
                             <button type="button" onclick="clearSelectedFile(event)" class="shrink-0 px-3 py-2 bg-white border border-gray-200 rounded-full text-xs font-bold text-gray-600 hover:bg-gray-50">다시 선택</button>
@@ -144,6 +144,9 @@
                     </button>
                     <button onclick="switchAdminSubTab('courses')" id="subtab-courses-btn" class="px-5 py-2 text-xs font-bold text-[#646464] hover:text-[#202020] btn-pill transition">
                         ⚙️ 교육 과정 목록 관리
+                    </button>
+                    <button onclick="switchAdminSubTab('admins')" id="subtab-admins-btn" class="hidden px-5 py-2 text-xs font-bold text-[#646464] hover:text-[#202020] btn-pill transition">
+                        👥 부관리자 신청 관리
                     </button>
                 </div>
                 <div class="flex flex-wrap items-center gap-3">
@@ -183,16 +186,24 @@
                         <select id="cert-filter-course" onchange="renderCertificateRows()" class="max-w-[320px] px-3 py-2 rounded-lg border border-[#d4d4d4] text-xs bg-white">
                             <option value="">전체 강좌명</option>
                         </select>
+                        <label class="text-xs font-bold text-[#646464]" for="cert-filter-status">승인 상태</label>
+                        <select id="cert-filter-status" onchange="renderCertificateRows()" class="px-3 py-2 rounded-lg border border-[#d4d4d4] text-xs bg-white">
+                            <option value="all">전체 상태</option>
+                            <option value="approved">승인 완료</option>
+                            <option value="unapproved">미승인</option>
+                        </select>
                         <button onclick="clearCertificateFilters()" class="px-3 py-2 text-xs font-bold border border-[#e8e8e8] rounded-lg hover:bg-[#f8f9fa]">필터 초기화</button>
+                        <button id="bulk-approve-button" onclick="bulkApproveSelectedCertificates()" disabled class="px-3 py-2 text-xs font-bold text-white bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed rounded-lg">선택 항목 일괄 승인 (0)</button>
                     </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full min-w-[1080px] table-fixed text-left border-collapse text-sm">
+                        <table class="w-full min-w-[1450px] table-fixed text-left border-collapse text-sm">
                             <colgroup>
-                                <col style="width:9%"><col style="width:9%"><col style="width:25%"><col style="width:8%">
-                                <col style="width:9%"><col style="width:11%"><col style="width:9%"><col style="width:20%">
+                                <col style="width:4%"><col style="width:9%"><col style="width:8%"><col style="width:22%"><col style="width:8%">
+                                <col style="width:9%"><col style="width:10%"><col style="width:9%"><col style="width:21%">
                             </colgroup>
                             <thead class="bg-[#f8f9fa] border-b border-[#e8e8e8] text-[#838383] font-mono text-[11px] uppercase tracking-wider">
                                 <tr>
+                                    <th class="py-4 px-2 text-center"><input type="checkbox" id="select-visible-certs" aria-label="현재 목록 승인 가능 항목 전체 선택" onchange="toggleVisibleCertificateSelection(this)"></th>
                                     <th class="py-4 px-3 whitespace-nowrap">성명</th>
                                     <th class="py-4 px-3 whitespace-nowrap">생년월일</th>
                                     <th class="py-4 px-5">교육 강좌명</th>
@@ -239,6 +250,21 @@
                     </div>
                 </div>
             </div>
+
+            <div id="subview-admins" class="hidden space-y-6">
+                <div class="bg-white p-6 rounded-[16px] border border-[#e8e8e8] card-shadow">
+                    <h2 class="text-xl font-extrabold text-[#090c1d] mb-1">부관리자 가입 신청</h2>
+                    <p class="text-xs text-[#646464] mb-5">승인된 계정만 수료증 명단과 원본 파일을 볼 수 있습니다.</p>
+                    <div class="overflow-x-auto border border-[#e8e8e8] rounded-[12px]">
+                        <table class="w-full min-w-[760px] text-left border-collapse text-sm">
+                            <thead class="bg-[#f8f9fa] border-b border-[#e8e8e8] text-[#838383] text-xs">
+                                <tr><th class="py-3 px-4">이름</th><th class="py-3 px-4">로그인 이메일</th><th class="py-3 px-4">신청일</th><th class="py-3 px-4">상태</th><th class="py-3 px-4 text-right">관리</th></tr>
+                            </thead>
+                            <tbody id="admin-applications-tbody" class="divide-y divide-[#e8e8e8]"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </section>
 
     </main>
@@ -249,15 +275,16 @@
         <button onclick="openLoginModal()" class="hover:text-[#202020] underline transition font-mono">관리자</button>
     </footer>
 
-    <!-- 로그인 모달 -->
+    <!-- 관리자 로그인 / 부관리자 가입 신청 -->
     <div id="login-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden items-center justify-center z-50">
         <div class="bg-white p-8 rounded-[20px] max-w-sm w-full card-shadow mx-4">
+            <div id="admin-login-panel">
             <h3 class="text-xl font-extrabold text-[#090c1d] mb-1">관리자 로그인</h3>
-            <p class="text-xs text-[#646464] mb-6">관리자 비밀번호를 입력하세요.</p>
+            <p class="text-xs text-[#646464] mb-6">승인된 관리자 이메일과 비밀번호를 입력하세요.</p>
             <form onsubmit="handleAdminLogin(event)" class="space-y-4">
                 <div class="space-y-3">
-                    <label class="block text-xs font-bold text-[#202020] uppercase tracking-wider mb-1 font-mono">관리자 이메일</label>
-                    <input type="email" id="login-email" required autocomplete="username" placeholder="admin@example.com" class="w-full px-4 py-3 rounded-[9px] border border-[#d4d4d4] text-sm focus:border-[#0091ff] focus:outline-none">
+                    <label class="block text-xs font-bold text-[#202020] uppercase tracking-wider mb-1 font-mono">로그인 이메일</label>
+                    <input type="email" id="login-email" required autocomplete="username" placeholder="name@example.com" class="w-full px-4 py-3 rounded-[9px] border border-[#d4d4d4] text-sm focus:border-[#0091ff] focus:outline-none">
                     <label class="block text-xs font-bold text-[#202020] uppercase tracking-wider mb-1 font-mono">비밀번호</label>
                     <input type="password" id="login-pw" required autocomplete="current-password" class="w-full px-4 py-3 rounded-[9px] border border-[#d4d4d4] text-sm focus:border-[#0091ff] focus:outline-none">
                 </div>
@@ -266,6 +293,30 @@
                     <button type="submit" class="flex-1 py-3 bg-[#202020] text-white text-xs font-bold rounded-full hover:bg-black transition">로그인</button>
                 </div>
             </form>
+            <button type="button" onclick="showAdminSignupForm()" class="w-full mt-4 py-2 text-xs font-bold text-[#0091ff] hover:underline">부관리자 가입 신청</button>
+            </div>
+            <div id="admin-signup-panel" class="hidden">
+                <h3 class="text-xl font-extrabold text-[#090c1d] mb-1">부관리자 가입 신청</h3>
+                <p class="text-xs text-[#646464] mb-6">신청 후 관리자가 승인하면 로그인할 수 있습니다.</p>
+                <form id="admin-signup-form" onsubmit="handleAdminSignup(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold mb-1">이름</label>
+                        <input type="text" id="signup-name" required maxlength="50" autocomplete="name" class="w-full px-4 py-3 rounded-[9px] border border-[#d4d4d4] text-sm focus:border-[#0091ff] focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold mb-1">로그인 이메일</label>
+                        <input type="email" id="signup-email" required maxlength="254" autocomplete="email" placeholder="기관에서 사용하는 이메일" class="w-full px-4 py-3 rounded-[9px] border border-[#d4d4d4] text-sm focus:border-[#0091ff] focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold mb-1">비밀번호</label>
+                        <input type="password" id="signup-password" required minlength="8" maxlength="72" autocomplete="new-password" placeholder="8자 이상" class="w-full px-4 py-3 rounded-[9px] border border-[#d4d4d4] text-sm focus:border-[#0091ff] focus:outline-none">
+                    </div>
+                    <div class="flex gap-2 pt-2">
+                        <button type="button" onclick="showAdminLoginForm()" class="flex-1 py-3 border border-[#e8e8e8] text-xs font-bold rounded-full">로그인으로</button>
+                        <button type="submit" class="flex-1 py-3 bg-[#0091ff] text-white text-xs font-bold rounded-full">가입 신청</button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
 
@@ -302,6 +353,7 @@
         const SUPABASE_ANON_KEY = 'sb_publishable_0GGJULV8jinRZR2J_JH5gw_9A-zsqtE';
 
         let supabaseClient = null;
+        let currentAdminProfile = null;
         let certificateCache = new Map();
         let adminRefreshTimer = null;
         let automaticOcrRunning = false;
@@ -374,9 +426,27 @@
         async function goToAdminView() {
             const { data } = await supabaseClient.auth.getSession();
             if (!data.session) return openLoginModal();
+            const { data: profile, error: profileError } = await supabaseClient
+                .from('admin_profiles')
+                .select('user_id, display_name, login_email, role, status')
+                .eq('user_id', data.session.user.id)
+                .maybeSingle();
+            if (profileError || !profile || profile.status !== 'approved') {
+                await supabaseClient.auth.signOut();
+                goToSubmitView();
+                alert(profileError
+                    ? '관리자 권한을 확인하지 못했습니다. Supabase 설정 SQL이 적용되었는지 확인해 주세요.'
+                    : profile?.status === 'rejected'
+                        ? '부관리자 신청이 승인되지 않았습니다. 관리자에게 문의해 주세요.'
+                        : '부관리자 신청이 관리자 승인 대기 중입니다. 승인 후 로그인할 수 있습니다.');
+                return;
+            }
+            currentAdminProfile = profile;
             document.getElementById('view-submit').classList.add('hidden');
             document.getElementById('view-admin').classList.remove('hidden');
             document.getElementById('header-home-btn').classList.remove('hidden');
+            document.getElementById('logged-in-user-label').innerText = `접속 계정: ${profile.display_name} (${profile.role === 'owner' ? '관리자' : '부관리자'})`;
+            document.getElementById('subtab-admins-btn').classList.toggle('hidden', profile.role !== 'owner');
             switchAdminSubTab('certs');
             fetchCertificates();
             if (adminRefreshTimer) clearInterval(adminRefreshTimer);
@@ -384,18 +454,16 @@
         }
 
         function switchAdminSubTab(tab) {
-            if (tab === 'certs') {
-                document.getElementById('subview-certs').classList.remove('hidden');
-                document.getElementById('subview-courses').classList.add('hidden');
-                document.getElementById('subtab-certs-btn').className = "px-5 py-2 text-xs font-bold bg-[#202020] text-white btn-pill transition";
-                document.getElementById('subtab-courses-btn').className = "px-5 py-2 text-xs font-bold text-[#646464] hover:text-[#202020] btn-pill transition";
-            } else {
-                document.getElementById('subview-certs').classList.add('hidden');
-                document.getElementById('subview-courses').classList.remove('hidden');
-                document.getElementById('subtab-courses-btn').className = "px-5 py-2 text-xs font-bold bg-[#202020] text-white btn-pill transition";
-                document.getElementById('subtab-certs-btn').className = "px-5 py-2 text-xs font-bold text-[#646464] hover:text-[#202020] btn-pill transition";
-                renderCourseManagementList();
-            }
+            if (tab === 'admins' && currentAdminProfile?.role !== 'owner') return;
+            const views = { certs: 'subview-certs', courses: 'subview-courses', admins: 'subview-admins' };
+            const buttons = { certs: 'subtab-certs-btn', courses: 'subtab-courses-btn', admins: 'subtab-admins-btn' };
+            Object.entries(views).forEach(([key, id]) => document.getElementById(id).classList.toggle('hidden', key !== tab));
+            Object.entries(buttons).forEach(([key, id]) => {
+                const button = document.getElementById(id);
+                button.className = `px-5 py-2 text-xs font-bold ${key === tab ? 'bg-[#202020] text-white' : 'text-[#646464] hover:text-[#202020]'} btn-pill transition${key === 'admins' && currentAdminProfile?.role !== 'owner' ? ' hidden' : ''}`;
+            });
+            if (tab === 'courses') renderCourseManagementList();
+            if (tab === 'admins') loadAdminApplications();
         }
 
         function renderCourseManagementList() {
@@ -411,6 +479,45 @@
                     </td>
                 </tr>
             `).join('');
+        }
+
+        async function loadAdminApplications() {
+            if (currentAdminProfile?.role !== 'owner') return;
+            const tbody = document.getElementById('admin-applications-tbody');
+            tbody.innerHTML = '<tr><td colspan="5" class="py-6 px-4 text-center text-xs text-[#646464]">신청 목록을 불러오는 중...</td></tr>';
+            const { data, error } = await supabaseClient.from('admin_profiles')
+                .select('user_id, display_name, login_email, role, status, created_at')
+                .order('created_at', { ascending: false });
+            if (error) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-6 px-4 text-center text-xs text-red-600">신청 목록 오류: ${escapeHtml(error.message)}</td></tr>`;
+                return;
+            }
+            if (!data?.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="py-6 px-4 text-center text-xs text-[#646464]">가입 신청이 없습니다.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = data.map(profile => `
+                <tr>
+                    <td class="py-3 px-4 font-bold">${escapeHtml(profile.display_name || '')}</td>
+                    <td class="py-3 px-4 font-mono text-xs">${escapeHtml(profile.login_email || '')}</td>
+                    <td class="py-3 px-4 text-xs">${profile.created_at ? new Date(profile.created_at).toLocaleDateString() : ''}</td>
+                    <td class="py-3 px-4 text-xs">${profile.role === 'owner' ? '관리자' : profile.status === 'approved' ? '승인 완료' : profile.status === 'rejected' ? '반려' : '승인 대기'}</td>
+                    <td class="py-3 px-4 text-right whitespace-nowrap">${profile.role === 'subadmin' && profile.status === 'pending' ? `
+                        <button onclick="setAdminApplicationStatus('${escapeHtml(profile.user_id)}','approved')" class="px-3 py-1.5 mr-1 text-xs font-bold text-green-700 bg-green-50 rounded-full">승인</button>
+                        <button onclick="setAdminApplicationStatus('${escapeHtml(profile.user_id)}','rejected')" class="px-3 py-1.5 text-xs font-bold text-red-700 bg-red-50 rounded-full">반려</button>
+                    ` : ''}</td>
+                </tr>
+            `).join('');
+        }
+
+        async function setAdminApplicationStatus(userId, status) {
+            if (currentAdminProfile?.role !== 'owner' || !['approved', 'rejected'].includes(status)) return;
+            const action = status === 'approved' ? '승인' : '반려';
+            if (!confirm(`이 부관리자 신청을 ${action}할까요?`)) return;
+            const { error } = await supabaseClient.from('admin_profiles')
+                .update({ status }).eq('user_id', userId).eq('role', 'subadmin').eq('status', 'pending');
+            if (error) return alert(`처리하지 못했습니다: ${error.message}`);
+            await loadAdminApplications();
         }
 
         function handleAddCourse(e) {
@@ -463,53 +570,91 @@
             }
         }
 
-        function openLoginModal() { document.getElementById('login-modal').classList.remove('hidden'); document.getElementById('login-modal').classList.add('flex'); }
+        function openLoginModal() { showAdminLoginForm(); document.getElementById('login-modal').classList.remove('hidden'); document.getElementById('login-modal').classList.add('flex'); }
         function closeLoginModal() { document.getElementById('login-modal').classList.add('hidden'); document.getElementById('login-modal').classList.remove('flex'); }
 
         // 관리자 로그인 비밀번호를 5612로 설정
         async function handleAdminLogin(e) {
             e.preventDefault();
-            const email = document.getElementById('login-email').value.trim();
+            const email = document.getElementById('login-email').value.trim().toLowerCase();
             const password = document.getElementById('login-pw').value;
             const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
             if (!error) {
                 closeLoginModal();
                 document.getElementById('login-pw').value = '';
-                alert('관리자로 로그인되었습니다.');
                 goToAdminView();
             } else {
                 alert('로그인에 실패했습니다. 이메일과 비밀번호를 확인해 주세요.');
             }
         }
 
+        function showAdminSignupForm() {
+            document.getElementById('admin-login-panel').classList.add('hidden');
+            document.getElementById('admin-signup-panel').classList.remove('hidden');
+        }
+
+        function showAdminLoginForm() {
+            document.getElementById('admin-signup-panel').classList.add('hidden');
+            document.getElementById('admin-login-panel').classList.remove('hidden');
+        }
+
+        async function handleAdminSignup(e) {
+            e.preventDefault();
+            const displayName = document.getElementById('signup-name').value.trim();
+            const email = document.getElementById('signup-email').value.trim().toLowerCase();
+            const password = document.getElementById('signup-password').value;
+            if (!email.includes('@')) return alert('사용 가능한 이메일 주소를 입력해 주세요.');
+            if (password.length < 8) return alert('비밀번호는 8자 이상 입력해 주세요.');
+            const { data, error } = await supabaseClient.auth.signUp({
+                email,
+                password,
+                options: { data: { admin_signup: true, display_name: displayName } }
+            });
+            if (error) return alert(`가입 신청에 실패했습니다: ${error.message}`);
+            if (data.session) await supabaseClient.auth.signOut();
+            document.getElementById('admin-signup-form')?.reset();
+            showAdminLoginForm();
+            closeLoginModal();
+            alert('부관리자 가입 신청이 접수되었습니다. 관리자가 승인하면 이메일과 비밀번호로 로그인할 수 있습니다.');
+        }
+
         async function handleLogout() {
             await supabaseClient.auth.signOut();
+            currentAdminProfile = null;
             goToSubmitView();
             alert('로그아웃되었습니다.');
         }
 
         function displayFileName(input) {
-            const file = input.files && input.files[0];
-            if (!file) return resetSelectedFilePreview();
-            if (file.size > 10 * 1024 * 1024 || !['image/jpeg', 'image/png', 'application/pdf'].includes(file.type)) {
+            const files = Array.from(input.files || []);
+            if (!files.length) return resetSelectedFilePreview();
+            const invalid = files.length > 10 || files.some(file => file.size > 10 * 1024 * 1024 || !['image/jpeg', 'image/png', 'application/pdf'].includes(file.type));
+            if (invalid) {
                 input.value = '';
                 resetSelectedFilePreview();
-                alert('JPG, PNG, PDF 파일만 선택할 수 있으며 파일 크기는 10MB 이하여야 합니다.');
+                alert('JPG, PNG, PDF 파일을 최대 10개까지 선택할 수 있으며, 각 파일은 10MB 이하여야 합니다.');
                 return;
             }
-            document.getElementById('file-name-display').innerText = file.name;
-            document.getElementById('file-size-display').innerText = `${(file.size / 1024 / 1024).toFixed(2)} MB`;
+            document.getElementById('file-name-display').innerText = `${files.length}개 파일이 선택되었습니다`;
+            document.getElementById('selected-files-list').innerHTML = files.map(file =>
+                `<div>• ${escapeHtml(file.name)} <span class="text-[#646464]">(${(file.size / 1024 / 1024).toFixed(2)} MB)</span></div>`
+            ).join('');
+            document.getElementById('file-size-display').innerText = `전체 ${(files.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(2)} MB · 파일별 순서대로 제출됩니다`;
             document.getElementById('selected-file-card').classList.remove('hidden');
             const imagePreview = document.getElementById('selected-image-preview');
             const pdfIcon = document.getElementById('selected-pdf-icon');
             imagePreview.classList.add('hidden');
             pdfIcon.classList.add('hidden');
             if (filePreviewObjectUrl) URL.revokeObjectURL(filePreviewObjectUrl);
-            if (file.type.startsWith('image/')) {
-                filePreviewObjectUrl = URL.createObjectURL(file);
+            const firstImage = files.find(file => file.type.startsWith('image/'));
+            const pdfCount = files.filter(file => file.type === 'application/pdf').length;
+            if (firstImage) {
+                filePreviewObjectUrl = URL.createObjectURL(firstImage);
                 imagePreview.src = filePreviewObjectUrl;
                 imagePreview.classList.remove('hidden');
-            } else {
+            }
+            if (pdfCount) {
+                pdfIcon.innerText = `PDF${pdfCount > 1 ? ` ×${pdfCount}` : ''}`;
                 pdfIcon.classList.remove('hidden');
             }
         }
@@ -517,11 +662,13 @@
         function resetSelectedFilePreview() {
             document.getElementById('selected-file-card').classList.add('hidden');
             document.getElementById('file-name-display').innerText = '';
+            document.getElementById('selected-files-list').innerHTML = '';
             document.getElementById('file-size-display').innerText = '';
             const imagePreview = document.getElementById('selected-image-preview');
             imagePreview.removeAttribute('src');
             imagePreview.classList.add('hidden');
             document.getElementById('selected-pdf-icon').classList.add('hidden');
+            document.getElementById('selected-pdf-icon').innerText = 'PDF';
             if (filePreviewObjectUrl) {
                 URL.revokeObjectURL(filePreviewObjectUrl);
                 filePreviewObjectUrl = '';
@@ -547,10 +694,10 @@
         function handleFileDrop(event) {
             event.preventDefault();
             handleFileDragLeave(event);
-            const file = event.dataTransfer?.files?.[0];
-            if (!file) return;
+            const files = Array.from(event.dataTransfer?.files || []);
+            if (!files.length) return;
             const transfer = new DataTransfer();
-            transfer.items.add(file);
+            files.forEach(file => transfer.items.add(file));
             const input = document.getElementById('input-file');
             input.files = transfer.files;
             displayFileName(input);
@@ -567,7 +714,7 @@
             const btn = document.getElementById('btn-submit');
             const name = document.getElementById('input-name').value.trim();
             const birth = document.getElementById('input-birth').value.trim();
-            const file = document.getElementById('input-file').files[0];
+            const files = Array.from(document.getElementById('input-file').files || []);
             if (!name) {
                 alert('성명을 입력해 주세요.');
                 document.getElementById('input-name').focus();
@@ -577,38 +724,46 @@
                 alert('생년월일은 숫자 6자리로 입력해 주세요.');
                 return;
             }
-            if (!file || file.size > 10 * 1024 * 1024 || !['image/jpeg', 'image/png', 'application/pdf'].includes(file.type)) {
-                alert('JPG, PNG, PDF 파일만 제출할 수 있으며 파일 크기는 10MB 이하여야 합니다.');
+            if (!files.length || files.length > 10 || files.some(file => file.size > 10 * 1024 * 1024 || !['image/jpeg', 'image/png', 'application/pdf'].includes(file.type))) {
+                alert('JPG, PNG, PDF 파일을 최대 10개까지 선택할 수 있으며, 각 파일은 10MB 이하여야 합니다.');
                 return;
             }
 
             btn.disabled = true;
-            btn.innerText = "수료증 제출 중...";
+            let submittedCount = 0;
 
             try {
-                const fileExt = file.name.split('.').pop();
-                const fileName = `${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    btn.innerText = `수료증 제출 중... (${i + 1}/${files.length})`;
+                    const fileExt = file.name.split('.').pop();
+                    const fileName = `${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
+                    const { data: fileData, error: fileError } = await supabaseClient.storage.from('certificates').upload(fileName, file);
+                    if (fileError) throw fileError;
 
-                const { data: fileData, error: fileError } = await supabaseClient.storage.from('certificates').upload(fileName, file);
-                if (fileError) throw fileError;
+                    const { error: dbError } = await supabaseClient.from('certificates').insert([{
+                        assistant_name: name,
+                        birth_date: birth,
+                        image_url: fileData.path,
+                        course_name: '분석 대기',
+                        training_hours: 0,
+                        status: 'pending'
+                    }]);
+                    if (dbError) {
+                        await supabaseClient.storage.from('certificates').remove([fileData.path]);
+                        throw dbError;
+                    }
+                    submittedCount++;
+                }
 
-                const { error: dbError } = await supabaseClient.from('certificates').insert([{
-                    assistant_name: name,
-                    birth_date: birth,
-                    image_url: fileData.path,
-                    course_name: '분석 대기',
-                    training_hours: 0,
-                    status: 'pending'
-                }]);
-
-                if (dbError) throw dbError;
-
-                alert('수료증이 제출되었습니다. 관리자 검토 후 승인됩니다.');
+                alert(`${submittedCount}건의 수료증이 제출되었습니다. 관리자 검토 후 승인됩니다.`);
                 document.getElementById('upload-form').reset();
                 resetSelectedFilePreview();
 
             } catch (err) {
-                alert('제출 중 오류가 발생했습니다: ' + err.message);
+                alert(submittedCount
+                    ? `${submittedCount}건은 제출되었고, 나머지 파일 처리 중 오류가 발생했습니다: ${err.message}`
+                    : '제출 중 오류가 발생했습니다: ' + err.message);
             } finally {
                 btn.disabled = false;
                 btn.innerText = "수료증 제출 완료";
@@ -619,19 +774,21 @@
             if (!supabaseClient || automaticOcrRunning) return;
 
             const tbody = document.getElementById('cert-table-body');
-                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-[#838383] font-mono text-xs">데이터를 가져오는 중...</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-[#838383] font-mono text-xs">데이터를 가져오는 중...</td></tr>`;
 
             const { data, error } = await supabaseClient.from('certificates').select('*').order('created_at', { ascending: false });
 
             if (error) {
-                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-red-500 font-mono text-xs">불러오기 실패: ${error.message}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-red-500 font-mono text-xs">불러오기 실패: ${error.message}</td></tr>`;
                 return;
             }
 
             document.getElementById('total-count-badge').innerText = `총 ${data ? data.length : 0}건`;
 
             if (!data || data.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-[#838383] font-mono text-xs">제출된 수료증 내역이 없습니다.</td></tr>`;
+                certificateCache = new Map();
+                updateCertificateFilterOptions([]);
+                tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-[#838383] font-mono text-xs">제출된 수료증 내역이 없습니다.</td></tr>`;
                 return;
             }
 
@@ -689,18 +846,22 @@
             if (!tbody) return;
             const selectedName = document.getElementById('cert-filter-name')?.value || '';
             const selectedCourse = document.getElementById('cert-filter-course')?.value || '';
+            const selectedStatus = document.getElementById('cert-filter-status')?.value || 'all';
             const nameQuery = (document.getElementById('cert-search-name')?.value || '').replace(/\s+/g, '').toLowerCase();
             const items = [...certificateCache.values()].filter(item =>
                 (!selectedName || item.assistant_name === selectedName) &&
                 (!selectedCourse || item.course_name === selectedCourse) &&
+                (selectedStatus === 'all' || (selectedStatus === 'approved' ? item.status === 'approved' : item.status !== 'approved')) &&
                 (!nameQuery || String(item.assistant_name || '').replace(/\s+/g, '').toLowerCase().includes(nameQuery))
             );
             if (!items.length) {
-                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-[#838383] text-xs">선택한 조건에 해당하는 제출 내역이 없습니다.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-[#838383] text-xs">선택한 조건에 해당하는 제출 내역이 없습니다.</td></tr>`;
+                updateBulkApprovalControls([]);
                 return;
             }
             tbody.innerHTML = items.map(item => `
                 <tr class="hover:bg-[#f8f9fa] transition">
+                    <td class="py-4 px-2 text-center"><input type="checkbox" class="cert-select-checkbox" value="${escapeHtml(String(item.id))}" aria-label="${escapeHtml(item.assistant_name || '미입력')} 수료증 선택" ${canBulkApproveCertificate(item) ? '' : 'disabled'} onchange="updateBulkApprovalControls()"></td>
                     <td class="py-4 px-3 font-bold text-[#090c1d] cert-nowrap">${escapeHtml(item.assistant_name || '')}</td>
                     <td class="py-4 px-3 text-[#646464] font-mono text-xs cert-nowrap">${escapeHtml(item.birth_date || '')}</td>
                     <td class="py-4 px-3 font-medium text-[#202020] cert-course">${escapeHtml(item.course_name || '분석 대기')}</td>
@@ -720,11 +881,55 @@
                     </td>
                 </tr>
             `).join('');
+            updateBulkApprovalControls(items);
+        }
+
+        function canBulkApproveCertificate(item) {
+            const name = String(item.assistant_name || '').trim();
+            const course = String(item.course_name || '').trim();
+            const invalidCourse = !course || course.length > 90 || /분석 대기|위\s*사람은|수료하였|자격과 명예|본 강좌 수료/.test(course);
+            return item.status === 'needs_review' && Boolean(name && !/강좌|교육명|학습시간/.test(name) && !invalidCourse && Number(item.training_hours) > 0);
+        }
+
+        function updateBulkApprovalControls(visibleItems = null) {
+            const checkboxes = [...document.querySelectorAll('.cert-select-checkbox:not(:disabled)')];
+            const checkedCount = checkboxes.filter(checkbox => checkbox.checked).length;
+            const button = document.getElementById('bulk-approve-button');
+            if (button) {
+                button.disabled = checkedCount === 0;
+                button.textContent = `선택 항목 일괄 승인 (${checkedCount})`;
+            }
+            const selectAll = document.getElementById('select-visible-certs');
+            if (selectAll) {
+                selectAll.checked = checkboxes.length > 0 && checkedCount === checkboxes.length;
+                selectAll.indeterminate = checkedCount > 0 && checkedCount < checkboxes.length;
+                selectAll.disabled = checkboxes.length === 0;
+            }
+        }
+
+        function toggleVisibleCertificateSelection(selectAll) {
+            document.querySelectorAll('.cert-select-checkbox:not(:disabled)').forEach(checkbox => { checkbox.checked = selectAll.checked; });
+            updateBulkApprovalControls();
+        }
+
+        async function bulkApproveSelectedCertificates() {
+            const selectedIds = [...document.querySelectorAll('.cert-select-checkbox:checked')].map(checkbox => checkbox.value);
+            const eligibleIds = selectedIds.filter(id => {
+                const item = certificateCache.get(String(id));
+                return item && canBulkApproveCertificate(item);
+            });
+            if (!eligibleIds.length) return alert('일괄 승인할 수 있는 검토 완료 항목을 선택해 주세요.');
+            if (!confirm(`필수 정보가 입력된 ${eligibleIds.length}건을 승인할까요? 승인 전에 원본 수료증과 대조해 주세요.`)) return;
+            const { error } = await supabaseClient.from('certificates').update({ status: 'approved' }).in('id', eligibleIds);
+            if (error) return alert(`일괄 승인에 실패했습니다: ${error.message}`);
+            alert(`${eligibleIds.length}건을 승인했습니다.`);
+            await fetchCertificates();
         }
 
         function clearCertificateFilters() {
             document.getElementById('cert-filter-name').value = '';
             document.getElementById('cert-filter-course').value = '';
+            document.getElementById('cert-filter-status').value = 'all';
             document.getElementById('cert-search-name').value = '';
             renderCertificateRows();
         }

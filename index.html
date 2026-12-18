@@ -173,6 +173,17 @@
                 </div>
 
                 <div class="bg-white rounded-[16px] border border-[#e8e8e8] overflow-hidden card-shadow">
+                    <div class="flex flex-wrap items-center gap-3 p-4 border-b border-[#e8e8e8] bg-white">
+                        <label class="text-xs font-bold text-[#646464]" for="cert-filter-name">성명별 보기</label>
+                        <select id="cert-filter-name" onchange="renderCertificateRows()" class="max-w-[220px] px-3 py-2 rounded-lg border border-[#d4d4d4] text-xs bg-white">
+                            <option value="">전체 성명</option>
+                        </select>
+                        <label class="text-xs font-bold text-[#646464]" for="cert-filter-course">강좌명별 보기</label>
+                        <select id="cert-filter-course" onchange="renderCertificateRows()" class="max-w-[320px] px-3 py-2 rounded-lg border border-[#d4d4d4] text-xs bg-white">
+                            <option value="">전체 강좌명</option>
+                        </select>
+                        <button onclick="clearCertificateFilters()" class="px-3 py-2 text-xs font-bold border border-[#e8e8e8] rounded-lg hover:bg-[#f8f9fa]">필터 초기화</button>
+                    </div>
                     <div class="overflow-x-auto">
                         <table class="w-full min-w-[1080px] table-fixed text-left border-collapse text-sm">
                             <colgroup>
@@ -628,27 +639,8 @@
                 return { ...item, signedUrl: signedError ? '' : signed.signedUrl };
             }));
             certificateCache = new Map(rowsWithUrls.map(item => [String(item.id), item]));
-            tbody.innerHTML = rowsWithUrls.map(item => `
-                <tr class="hover:bg-[#f8f9fa] transition">
-                    <td class="py-4 px-3 font-bold text-[#090c1d] cert-nowrap">${escapeHtml(item.assistant_name || '')}</td>
-                    <td class="py-4 px-3 text-[#646464] font-mono text-xs cert-nowrap">${escapeHtml(item.birth_date || '')}</td>
-                    <td class="py-4 px-3 font-medium text-[#202020] cert-course">${escapeHtml(item.course_name || '분석 대기')}</td>
-                    <td class="py-4 px-3 cert-nowrap"><span class="bg-purple-50 text-[#6647f0] font-bold px-2.5 py-1 btn-pill font-mono text-xs">${formatTrainingDuration(item.training_hours)}</span></td>
-                    <td class="py-4 px-3 text-xs font-bold cert-nowrap">${escapeHtml(statusLabel(item.status))}</td>
-                    <td class="py-4 px-3 text-[#838383] font-mono text-xs cert-nowrap">${new Date(item.created_at).toLocaleDateString()}</td>
-                    <td class="py-4 px-3 cert-nowrap">
-                        <a href="${escapeHtml(item.signedUrl || '#')}" target="_blank" rel="noopener" class="text-[#0091ff] hover:underline font-bold text-xs font-mono">문서 보기 ↗</a>
-                    </td>
-                    <td class="py-4 px-3 text-right">
-                        <div class="cert-actions">
-                        <button onclick="analyzeCertificate('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-purple-50 text-purple-700 hover:bg-purple-100 btn-pill transition">🔎 분석</button>
-                        <button onclick="openCertEditModal('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-blue-50 text-blue-600 hover:bg-blue-100 btn-pill transition">✏️ 수정</button>
-                        ${item.status === 'approved' ? '' : `<button onclick="approveCertificate('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-green-50 text-green-700 hover:bg-green-100 btn-pill transition">승인</button>`}
-                        <button onclick="deleteCertificateRow('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-red-50 text-red-600 hover:bg-red-100 btn-pill transition">🗑️ 삭제</button>
-                        </div>
-                    </td>
-                </tr>
-            `).join('');
+            updateCertificateFilterOptions(rowsWithUrls);
+            renderCertificateRows();
 
             const pendingRows = rowsWithUrls.filter(item => {
                 const pollutedName = /강좌|교육명|학습시간/.test(item.assistant_name || '');
@@ -674,6 +666,63 @@
                     }
                 }, 0);
             }
+        }
+
+        function updateCertificateFilterOptions(items) {
+            const update = (id, allLabel, values) => {
+                const select = document.getElementById(id);
+                if (!select) return;
+                const selected = select.value;
+                const uniqueValues = [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+                select.innerHTML = `<option value="">${allLabel}</option>` + uniqueValues.map(value =>
+                    `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`
+                ).join('');
+                if (uniqueValues.includes(selected)) select.value = selected;
+            };
+            update('cert-filter-name', '전체 성명', items.map(item => item.assistant_name || ''));
+            update('cert-filter-course', '전체 강좌명', items.map(item => item.course_name || ''));
+        }
+
+        function renderCertificateRows() {
+            const tbody = document.getElementById('cert-table-body');
+            if (!tbody) return;
+            const selectedName = document.getElementById('cert-filter-name')?.value || '';
+            const selectedCourse = document.getElementById('cert-filter-course')?.value || '';
+            const items = [...certificateCache.values()].filter(item =>
+                (!selectedName || item.assistant_name === selectedName) &&
+                (!selectedCourse || item.course_name === selectedCourse)
+            );
+            if (!items.length) {
+                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-[#838383] text-xs">선택한 조건에 해당하는 제출 내역이 없습니다.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = items.map(item => `
+                <tr class="hover:bg-[#f8f9fa] transition">
+                    <td class="py-4 px-3 font-bold text-[#090c1d] cert-nowrap">${escapeHtml(item.assistant_name || '')}</td>
+                    <td class="py-4 px-3 text-[#646464] font-mono text-xs cert-nowrap">${escapeHtml(item.birth_date || '')}</td>
+                    <td class="py-4 px-3 font-medium text-[#202020] cert-course">${escapeHtml(item.course_name || '분석 대기')}</td>
+                    <td class="py-4 px-3 cert-nowrap"><span class="bg-purple-50 text-[#6647f0] font-bold px-2.5 py-1 btn-pill font-mono text-xs">${formatTrainingDuration(item.training_hours)}</span></td>
+                    <td class="py-4 px-3 text-xs font-bold cert-nowrap">${escapeHtml(statusLabel(item.status))}</td>
+                    <td class="py-4 px-3 text-[#838383] font-mono text-xs cert-nowrap">${new Date(item.created_at).toLocaleDateString()}</td>
+                    <td class="py-4 px-3 cert-nowrap">
+                        <a href="${escapeHtml(item.signedUrl || '#')}" target="_blank" rel="noopener" class="text-[#0091ff] hover:underline font-bold text-xs font-mono">문서 보기 ↗</a>
+                    </td>
+                    <td class="py-4 px-3 text-right">
+                        <div class="cert-actions">
+                        <button onclick="analyzeCertificate('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-purple-50 text-purple-700 hover:bg-purple-100 btn-pill transition">🔎 분석</button>
+                        <button onclick="openCertEditModal('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-blue-50 text-blue-600 hover:bg-blue-100 btn-pill transition">✏️ 수정</button>
+                        ${item.status === 'approved' ? '' : `<button onclick="approveCertificate('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-green-50 text-green-700 hover:bg-green-100 btn-pill transition">승인</button>`}
+                        <button onclick="deleteCertificateRow('${item.id}')" class="px-2.5 py-1 text-xs font-bold bg-red-50 text-red-600 hover:bg-red-100 btn-pill transition">🗑️ 삭제</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function clearCertificateFilters() {
+            document.getElementById('cert-filter-name').value = '';
+            document.getElementById('cert-filter-course').value = '';
+            renderCertificateRows();
         }
 
         function escapeHtml(value) {
@@ -760,6 +809,28 @@
                         }
                     }
                 }
+                // Some photographed certificates split the duration label and value
+                // into separate OCR lines. Re-scan a larger crop of the detail block
+                // and try adjacent lines together before leaving hours blank.
+                if (!(fields.hours > 0)) {
+                    await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+                    for (const page of pages) {
+                        const detailCrop = createCertificateHoursFallbackCrop(createCertificateInfoBand(page));
+                        const fallback = await worker.recognize(detailCrop, {}, { text: true });
+                        const fallbackLines = String(fallback.data.text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+                        for (let i = 0; i < fallbackLines.length; i++) {
+                            const single = parseCertificateFieldLine('hours', fallbackLines[i]);
+                            const joined = parseCertificateFieldLine('hours', `${fallbackLines[i]} ${fallbackLines[i + 1] || ''}`);
+                            const value = single || joined;
+                            if (value > 0) {
+                                fields.hours = value;
+                                fields.debugText.push(`hours fallback: ${fallbackLines.slice(i, i + 2).join(' | ')}`);
+                                break;
+                            }
+                        }
+                        if (fields.hours > 0) break;
+                    }
+                }
                 return fields;
             } finally {
                 await worker.terminate();
@@ -807,6 +878,20 @@
                 image.data[i] = image.data[i + 1] = image.data[i + 2] = contrast;
             }
             context.putImageData(image, 0, 0);
+            return canvas;
+        }
+
+        function createCertificateHoursFallbackCrop(source) {
+            const sx = Math.round(source.width * 0.06);
+            const sy = Math.round(source.height * 0.22);
+            const sw = Math.round(source.width * 0.88);
+            const sh = Math.round(source.height * 0.58);
+            const scale = Math.min(2.6, Math.max(1.6, 2200 / sw));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(sw * scale);
+            canvas.height = Math.round(sh * scale);
+            const context = canvas.getContext('2d');
+            context.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
             return canvas;
         }
 

@@ -368,7 +368,7 @@
             switchAdminSubTab('certs');
             fetchCertificates();
             if (adminRefreshTimer) clearInterval(adminRefreshTimer);
-            adminRefreshTimer = setInterval(fetchCertificates, 30000);
+            adminRefreshTimer = setInterval(fetchCertificates, 300000);
         }
 
         function switchAdminSubTab(tab) {

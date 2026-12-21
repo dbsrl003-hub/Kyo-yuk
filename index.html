@@ -926,7 +926,8 @@
             results.innerHTML = `${note}<p class="px-3 py-2 text-sm text-center font-bold text-[#646464]">${visibleRows.length}명 표시 중</p><table class="w-full table-fixed text-center text-sm border-collapse"><colgroup><col style="width:${nameWidth}%"><col style="width:${phoneWidth}%">${courseCompletionCourses.map(() => `<col style="width:${courseWidth}">`).join('')}</colgroup><thead class="bg-[#f8f9fa] text-sm font-extrabold text-[#202020]"><tr><th class="px-2 py-3 text-center border-b border-r break-words">성명</th><th class="px-2 py-3 text-center border-b border-r break-words">휴대전화 뒷자리</th>${courseCompletionCourses.map(course => {
                 const heading = escapeHtml(course)
                     .replace('신고의무교육', '<br>신고의무교육')
-                    .replace('성희롱 예방교육', '<br>성희롱 예방교육');
+                    .replace('성희롱 예방교육', '<br>성희롱 예방교육')
+                    .replace('인식개선 교육', '<br>인식개선 교육');
                 return `<th class="px-2 py-3 text-center border-b border-r leading-snug break-words">${heading}</th>`;
             }).join('')}</tr></thead><tbody class="divide-y divide-[#e8e8e8]">${tableBody || `<tr><td colspan="${courseCompletionCourses.length + 2}" class="p-4 text-center text-sm text-[#646464]">선택한 제출 유무에 해당하는 사람이 없습니다.</td></tr>`}</tbody></table>`;
         }

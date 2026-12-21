@@ -451,6 +451,7 @@
             "직장 내 장애인 인식개선 교육",
             "안전사고 예방교육"
         ];
+        const COURSE_MATCH_KEYWORDS = ['개인정보보호', '성희롱', '인신매매', '장애인학대', '긴급복지', '인식개선', '안전사고'];
 
         function initSupabase() {
             if (window.supabase && typeof window.supabase.createClient === 'function') {
@@ -762,6 +763,18 @@
             return String(value || '').normalize('NFKC').replace(/\s+/g, '').replace(/[·ㆍ,，:：(){}]/g, '').replace(/[-_\/\[\]]/g, '').toLowerCase();
         }
 
+        function courseNameMatches(expectedCourse, submittedCourse) {
+            const expected = normalizeCourseMatch(expectedCourse);
+            const submitted = normalizeCourseMatch(submittedCourse);
+            if (!expected || !submitted) return false;
+            if (expected === submitted) return true;
+            if (submitted === normalizeCourseMatch('분석 대기')) return false;
+            return COURSE_MATCH_KEYWORDS.some(keyword => {
+                const normalizedKeyword = normalizeCourseMatch(keyword);
+                return expected.includes(normalizedKeyword) && submitted.includes(normalizedKeyword);
+            });
+        }
+
         function parseRosterCsv(text) {
             const rows = [];
             let row = [];
@@ -870,8 +883,7 @@
                 const personKey = `${person.name.replace(/\s+/g, '')}|${person.phoneLast4}`;
                 const records = certsByPerson.get(personKey) || [];
                 const statuses = courseCompletionCourses.map(course => {
-                    const courseKey = normalizeCourseMatch(course);
-                    const matches = records.filter(item => normalizeCourseMatch(item.course_name) === courseKey);
+                    const matches = records.filter(item => courseNameMatches(course, item.course_name));
                     if (matches.some(item => item.status === 'approved')) return '수료 완료';
                     if (matches.length) return '검토 중';
                     const unidentified = records.filter(item => !item.course_name || normalizeCourseMatch(item.course_name) === normalizeCourseMatch('분석 대기'));

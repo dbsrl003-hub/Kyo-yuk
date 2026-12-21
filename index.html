@@ -278,7 +278,8 @@
                         <button onclick="compareCourseRoster()" type="button" class="px-5 py-2.5 text-xs font-bold bg-[#0091ff] hover:bg-blue-600 text-white btn-pill">이수 여부 대조</button>
                         <button id="course-roster-export" onclick="exportCourseRosterReport()" type="button" disabled class="px-5 py-2.5 text-xs font-bold border border-[#d4d4d4] text-[#202020] disabled:opacity-40 disabled:cursor-not-allowed btn-pill">결과 엑셀 다운로드</button>
                     </div>
-                    <p class="text-[11px] text-[#838383] mt-2">파일 첫 행에 ‘성명’과 ‘휴대전화 뒷자리’ 열을 넣어 주세요. 업로드 명단에 없는 제출자도 결과에 자동 추가됩니다. 보고서는 현재 브라우저에서만 생성되며 서버에 업로드되지 않습니다.</p>
+                    <p class="text-[11px] text-[#838383] mt-2">파일 첫 행에 ‘성명’과 ‘휴대전화 뒷자리’ 열을 넣어 주세요. 업로드 명단에 없는 제출자도 자동 추가됩니다. 파일 원본은 보관하지 않고, 이름과 휴대전화 뒷자리만 시스템에 저장해 다음에도 확인할 수 있습니다.</p>
+                    <p id="course-roster-save-status" class="text-xs text-[#646464] mt-2" aria-live="polite">저장된 명단을 불러오는 중입니다.</p>
                     <div id="course-roster-summary" class="hidden mt-5 text-sm font-bold text-[#202020]"></div>
                     <div id="course-roster-results" class="hidden mt-3 overflow-auto border border-[#e8e8e8] rounded-[12px] max-h-[65vh]"></div>
                 </div>
@@ -437,6 +438,7 @@
         let automaticOcrAttempted = new Set();
         let filePreviewObjectUrl = '';
         let courseRosterPeople = [];
+        let courseRosterLoaded = false;
         let courseCompletionRows = [];
         let courseCompletionCourses = [];
 
@@ -677,7 +679,10 @@
                 button.className = `px-5 py-2 text-xs font-bold ${key === tab ? 'bg-[#202020] text-white' : 'text-[#646464] hover:text-[#202020]'} btn-pill transition${key === 'admins' && currentAdminProfile?.role !== 'owner' ? ' hidden' : ''}`;
             });
             if (tab === 'courses') renderCourseManagementList();
-            if (tab === 'roster-check' && courseRosterPeople.length) renderCourseRosterReport();
+            if (tab === 'roster-check') {
+                if (!courseRosterLoaded) loadSavedCourseRoster();
+                else if (courseRosterPeople.length) renderCourseRosterReport();
+            }
             if (tab === 'admins') loadAdminApplications();
         }
 
@@ -694,7 +699,59 @@
                     </td>
                 </tr>
             `).join('');
-            if (courseRosterPeople.length) renderCourseRosterReport();
+        }
+
+        function rosterIdentityKey(name, phoneLast4) {
+            return `${String(name || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase()}|${phoneLast4}`;
+        }
+
+        async function saveRosterPeople(people) {
+            const rows = [...new Map(people.map(person => {
+                const identityKey = rosterIdentityKey(person.name, person.phoneLast4);
+                return [identityKey, {
+                    identity_key: identityKey,
+                    assistant_name: String(person.name).trim(),
+                    phone_last4: person.phoneLast4
+                }];
+            })).values()];
+            if (!rows.length) return;
+            const { error } = await supabaseClient.from('assistant_roster').upsert(rows, { onConflict: 'identity_key' });
+            if (error) throw error;
+        }
+
+        async function mergeSubmittedPeopleIntoRoster() {
+            const known = new Set(courseRosterPeople.map(person => rosterIdentityKey(person.name, person.phoneLast4)));
+            const additions = new Map();
+            certificateCache.forEach(item => {
+                const phoneLast4 = getPhoneLast4(item);
+                const name = String(item.assistant_name || '').trim();
+                if (!name || phoneLast4 === '미입력') return;
+                const identityKey = rosterIdentityKey(name, phoneLast4);
+                if (!known.has(identityKey)) additions.set(identityKey, { name, phoneLast4 });
+            });
+            if (!additions.size) return 0;
+            const newPeople = [...additions.values()];
+            await saveRosterPeople(newPeople);
+            courseRosterPeople = [...courseRosterPeople, ...newPeople];
+            return newPeople.length;
+        }
+
+        async function loadSavedCourseRoster() {
+            const status = document.getElementById('course-roster-save-status');
+            if (status) status.textContent = '저장된 명단을 불러오는 중입니다.';
+            try {
+                const { data, error } = await supabaseClient.from('assistant_roster')
+                    .select('assistant_name, phone_last4').order('assistant_name', { ascending: true });
+                if (error) throw error;
+                courseRosterPeople = (data || []).map(row => ({ name: row.assistant_name, phoneLast4: row.phone_last4 }));
+                courseRosterLoaded = true;
+                const added = await mergeSubmittedPeopleIntoRoster();
+                if (courseRosterPeople.length) renderCourseRosterReport();
+                if (status) status.textContent = `저장된 명단 ${courseRosterPeople.length}명${added ? ` · 제출자 ${added}명 자동 추가` : ''}`;
+            } catch (error) {
+                courseRosterLoaded = false;
+                if (status) status.textContent = '명단 저장 설정을 확인할 수 없습니다. 설정 안내서의 명단 저장 SQL을 실행했는지 확인해 주세요.';
+            }
         }
 
         function normalizeRosterHeader(value) {
@@ -777,7 +834,15 @@
                     unique.set(`${name.replace(/\s+/g, '')}|${phoneLast4}`, { name, phoneLast4 });
                 });
                 if (!unique.size) throw new Error('올바른 행을 찾지 못했습니다. 휴대전화 뒷자리가 숫자 4자리인지 확인해 주세요.');
-                courseRosterPeople = [...unique.values()];
+                if (!courseRosterLoaded) await loadSavedCourseRoster();
+                if (!courseRosterLoaded) throw new Error('저장된 명단을 확인하지 못했습니다. Supabase에 명단 저장 SQL이 적용되었는지 확인해 주세요.');
+                const merged = new Map(courseRosterPeople.map(person => [rosterIdentityKey(person.name, person.phoneLast4), person]));
+                unique.forEach(person => merged.set(rosterIdentityKey(person.name, person.phoneLast4), person));
+                courseRosterPeople = [...merged.values()];
+                await saveRosterPeople(courseRosterPeople);
+                const addedSubmitters = await mergeSubmittedPeopleIntoRoster();
+                const saveStatus = document.getElementById('course-roster-save-status');
+                if (saveStatus) saveStatus.textContent = `명단 저장 완료 · 현재 ${courseRosterPeople.length}명${addedSubmitters ? ` · 제출자 ${addedSubmitters}명 자동 추가` : ''}`;
                 renderCourseRosterReport(invalidCount);
             } catch (error) {
                 alert(`명단을 읽지 못했습니다: ${error.message}`);
@@ -801,22 +866,7 @@
                 certsByPerson.get(personKey).push(item);
             });
 
-            const uploadedKeys = new Set(courseRosterPeople.map(person => `${person.name.replace(/\s+/g, '')}|${person.phoneLast4}`));
-            const submitterOnlyPeople = [];
-            certsByPerson.forEach(records => {
-                const sample = records[0];
-                const phoneLast4 = getPhoneLast4(sample);
-                const key = `${String(sample.assistant_name || '').replace(/\s+/g, '')}|${phoneLast4}`;
-                if (phoneLast4 !== '미입력' && !uploadedKeys.has(key)) {
-                    submitterOnlyPeople.push({ name: sample.assistant_name, phoneLast4, source: '명단 외 제출자' });
-                }
-            });
-            const reportPeople = [
-                ...courseRosterPeople.map(person => ({ ...person, source: '업로드 명단' })),
-                ...submitterOnlyPeople
-            ];
-
-            courseCompletionRows = reportPeople.map(person => {
+            courseCompletionRows = courseRosterPeople.map(person => {
                 const personKey = `${person.name.replace(/\s+/g, '')}|${person.phoneLast4}`;
                 const records = certsByPerson.get(personKey) || [];
                 const statuses = courseCompletionCourses.map(course => {
@@ -834,12 +884,12 @@
 
             const totals = { '수료 완료': 0, '검토 중': 0, '분석 중': 0, '강좌 확인 필요': 0, '미제출': 0 };
             courseCompletionRows.forEach(row => row.statuses.forEach(status => totals[status]++));
-            summary.textContent = `${courseRosterPeople.length}명 업로드 + 제출자 ${submitterOnlyPeople.length}명 자동 추가 · 수료 완료 ${totals['수료 완료']}건 · 검토 중 ${totals['검토 중']}건 · 분석 중 ${totals['분석 중']}건 · 강좌 확인 필요 ${totals['강좌 확인 필요']}건 · 미제출 ${totals['미제출']}건${invalidCount ? ` · 형식 확인 필요 ${invalidCount}행 제외` : ''}`;
+            summary.textContent = `${courseRosterPeople.length}명 · 수료 완료 ${totals['수료 완료']}건 · 검토 중 ${totals['검토 중']}건 · 분석 중 ${totals['분석 중']}건 · 강좌 확인 필요 ${totals['강좌 확인 필요']}건 · 미제출 ${totals['미제출']}건${invalidCount ? ` · 형식 확인 필요 ${invalidCount}행 제외` : ''}`;
             summary.classList.remove('hidden');
             results.classList.remove('hidden');
             exportButton.disabled = false;
             const note = totals['분석 중'] || totals['강좌 확인 필요'] ? '<p class="px-3 py-2 text-xs text-amber-800 bg-amber-50">교육 과정이 아직 확인되지 않은 제출 건은 분석 중 또는 강좌 확인 필요로 표시했습니다.</p>' : '';
-            results.innerHTML = `${note}<table class="min-w-max w-full text-sm border-collapse"><thead class="sticky top-0 bg-[#f8f9fa] text-xs text-[#646464]"><tr><th class="p-3 text-left border-b border-r">성명</th><th class="p-3 text-left border-b border-r">휴대전화 뒷자리</th><th class="p-3 text-left border-b border-r">명단 구분</th>${courseCompletionCourses.map(course => `<th class="p-3 text-center border-b border-r min-w-[160px]">${escapeHtml(course)}</th>`).join('')}</tr></thead><tbody class="divide-y divide-[#e8e8e8]">${courseCompletionRows.map(row => `<tr><td class="p-3 border-r font-bold whitespace-nowrap">${escapeHtml(row.name)}</td><td class="p-3 border-r font-mono text-xs">${escapeHtml(row.phoneLast4)}</td><td class="p-3 border-r text-xs whitespace-nowrap ${row.source === '명단 외 제출자' ? 'font-bold text-blue-700' : 'text-[#646464]'}">${row.source}</td>${row.statuses.map(status => `<td class="p-3 border-r text-center whitespace-nowrap"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${status === '수료 완료' ? 'bg-green-50 text-green-700' : status === '검토 중' ? 'bg-blue-50 text-blue-700' : status === '분석 중' || status === '강좌 확인 필요' ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-600'}">${status}</span></td>`).join('')}</tr>`).join('')}</tbody></table>`;
+            results.innerHTML = `${note}<table class="min-w-max w-full text-sm border-collapse"><thead class="sticky top-0 bg-[#f8f9fa] text-xs text-[#646464]"><tr><th class="p-3 text-left border-b border-r">성명</th><th class="p-3 text-left border-b border-r">휴대전화 뒷자리</th>${courseCompletionCourses.map(course => `<th class="p-3 text-center border-b border-r min-w-[160px]">${escapeHtml(course)}</th>`).join('')}</tr></thead><tbody class="divide-y divide-[#e8e8e8]">${courseCompletionRows.map(row => `<tr><td class="p-3 border-r font-bold whitespace-nowrap">${escapeHtml(row.name)}</td><td class="p-3 border-r font-mono text-xs">${escapeHtml(row.phoneLast4)}</td>${row.statuses.map(status => `<td class="p-3 border-r text-center whitespace-nowrap"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${status === '수료 완료' ? 'bg-green-50 text-green-700' : status === '검토 중' ? 'bg-blue-50 text-blue-700' : status === '분석 중' || status === '강좌 확인 필요' ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-600'}">${status}</span></td>`).join('')}</tr>`).join('')}</tbody></table>`;
         }
 
         async function exportCourseRosterReport() {
@@ -849,7 +899,6 @@
             sheet.columns = [
                 { header: '성명', key: 'name', width: 18 },
                 { header: '휴대전화 뒷자리', key: 'phone', width: 20 },
-                { header: '명단 구분', key: 'source', width: 20 },
                 ...courseCompletionCourses.map((course, index) => ({ header: course, key: `course_${index}`, width: 26 }))
             ];
             const header = sheet.getRow(1);
@@ -857,10 +906,10 @@
             header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF26354A' } };
             header.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             courseCompletionRows.forEach(person => {
-                const row = sheet.addRow({ name: person.name, phone: person.phoneLast4, source: person.source, ...Object.fromEntries(person.statuses.map((status, index) => [`course_${index}`, status])) });
+                const row = sheet.addRow({ name: person.name, phone: person.phoneLast4, ...Object.fromEntries(person.statuses.map((status, index) => [`course_${index}`, status])) });
                 row.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
                 person.statuses.forEach((status, index) => {
-                    const cell = row.getCell(index + 4);
+                    const cell = row.getCell(index + 3);
                     const color = status === '수료 완료' ? 'FFE2F4EA' : status === '검토 중' ? 'FFE5F0FF' : status === '분석 중' || status === '강좌 확인 필요' ? 'FFFFF2CC' : 'FFF1F3F5';
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
                 });
@@ -1196,6 +1245,16 @@
             certificateCache = new Map(rowsWithUrls.map(item => [String(item.id), item]));
             updateCertificateFilterOptions(rowsWithUrls);
             renderCertificateRows();
+            if (courseRosterLoaded) {
+                try {
+                    const added = await mergeSubmittedPeopleIntoRoster();
+                    const saveStatus = document.getElementById('course-roster-save-status');
+                    if (added && saveStatus) saveStatus.textContent = `저장된 명단 ${courseRosterPeople.length}명 · 제출자 ${added}명 자동 추가`;
+                } catch (error) {
+                    const saveStatus = document.getElementById('course-roster-save-status');
+                    if (saveStatus) saveStatus.textContent = '새 제출자를 명단에 저장하지 못했습니다. Supabase 권한을 확인해 주세요.';
+                }
+            }
             if (courseRosterPeople.length) renderCourseRosterReport();
 
             const pendingRows = rowsWithUrls.filter(item => {

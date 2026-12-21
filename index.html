@@ -134,7 +134,10 @@
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-4 rounded-[16px] border border-[#e8e8e8] card-shadow">
                 <div class="flex flex-wrap items-center gap-2">
                     <button onclick="switchAdminSubTab('certs')" id="subtab-certs-btn" class="px-5 py-2 text-xs font-bold bg-[#202020] text-white btn-pill transition">
-                        📋 수료증 제출 명단 관리
+                        📋 수료증 제출 명단
+                    </button>
+                    <button onclick="switchAdminSubTab('roster-check')" id="subtab-roster-check-btn" class="px-5 py-2 text-xs font-bold text-[#646464] hover:text-[#202020] btn-pill transition">
+                        ✅ 수료증 제출 유무 확인
                     </button>
                     <button onclick="switchAdminSubTab('courses')" id="subtab-courses-btn" class="px-5 py-2 text-xs font-bold text-[#646464] hover:text-[#202020] btn-pill transition">
                         ⚙️ 교육 과정 목록 관리
@@ -263,8 +266,12 @@
                     </div>
                 </div>
 
+            </div>
+
+            <!-- 서브탭 2: 제출 유무 확인 -->
+            <div id="subview-roster-check" class="hidden space-y-6">
                 <div class="bg-white p-6 rounded-[16px] border border-[#e8e8e8] card-shadow">
-                    <h2 class="text-xl font-extrabold text-[#090c1d] mb-1">교육 이수 여부 확인</h2>
+                    <h2 class="text-xl font-extrabold text-[#090c1d] mb-1">수료증 제출 유무 확인</h2>
                     <p class="text-xs text-[#646464] mb-4">성명과 휴대전화 뒷자리 4자리가 있는 CSV 또는 Excel 명단을 올리면, 등록된 각 교육 과정과 대조합니다. 승인된 수료증은 수료 완료, 미승인 제출은 검토 중으로 표시됩니다.</p>
                     <div class="flex flex-col sm:flex-row sm:items-center gap-3">
                         <input id="course-roster-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="w-full sm:max-w-xl px-3 py-2 rounded-lg border border-[#d4d4d4] text-sm file:mr-3 file:px-3 file:py-1.5 file:border-0 file:rounded-full file:bg-blue-50 file:text-blue-700 file:font-bold">
@@ -277,6 +284,7 @@
                 </div>
             </div>
 
+            <!-- 서브탭 4: 부관리자 신청 관리 -->
             <div id="subview-admins" class="hidden space-y-6">
                 <div class="bg-white p-6 rounded-[16px] border border-[#e8e8e8] card-shadow">
                     <h2 class="text-xl font-extrabold text-[#090c1d] mb-1">부관리자 가입 신청</h2>
@@ -661,14 +669,15 @@
 
         function switchAdminSubTab(tab) {
             if (tab === 'admins' && currentAdminProfile?.role !== 'owner') return;
-            const views = { certs: 'subview-certs', courses: 'subview-courses', admins: 'subview-admins' };
-            const buttons = { certs: 'subtab-certs-btn', courses: 'subtab-courses-btn', admins: 'subtab-admins-btn' };
+            const views = { certs: 'subview-certs', 'roster-check': 'subview-roster-check', courses: 'subview-courses', admins: 'subview-admins' };
+            const buttons = { certs: 'subtab-certs-btn', 'roster-check': 'subtab-roster-check-btn', courses: 'subtab-courses-btn', admins: 'subtab-admins-btn' };
             Object.entries(views).forEach(([key, id]) => document.getElementById(id).classList.toggle('hidden', key !== tab));
             Object.entries(buttons).forEach(([key, id]) => {
                 const button = document.getElementById(id);
                 button.className = `px-5 py-2 text-xs font-bold ${key === tab ? 'bg-[#202020] text-white' : 'text-[#646464] hover:text-[#202020]'} btn-pill transition${key === 'admins' && currentAdminProfile?.role !== 'owner' ? ' hidden' : ''}`;
             });
             if (tab === 'courses') renderCourseManagementList();
+            if (tab === 'roster-check' && courseRosterPeople.length) renderCourseRosterReport();
             if (tab === 'admins') loadAdminApplications();
         }
 
